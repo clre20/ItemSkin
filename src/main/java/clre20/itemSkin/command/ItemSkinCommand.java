@@ -144,6 +144,7 @@ public final class ItemSkinCommand implements TabExecutor {
             return;
         }
         plugin.loadFiles();
+        plugin.packs().connectHost();
         plugin.messages().send(sender, "command.reloading");
         plugin.packs().rebuild(r -> {
             plugin.gui().refreshOpen();

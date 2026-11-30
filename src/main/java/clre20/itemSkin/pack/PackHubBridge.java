@@ -1,0 +1,55 @@
+package clre20.itemSkin.pack;
+
+import clre20.mCPackHub.api.PackHubService;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
+
+import java.util.UUID;
+
+/** MCPackHub 的實作。只有在 MCPackHub 啟用時才會載入這個類別。 */
+final class PackHubBridge implements PackHubLink {
+
+    private final Plugin plugin;
+    private final PackHubService hub;
+
+    private PackHubBridge(Plugin plugin, PackHubService hub) {
+        this.plugin = plugin;
+        this.hub = hub;
+    }
+
+    /** MCPackHub 沒有提供服務時回傳 null。 */
+    static PackHubLink create(Plugin plugin) {
+        PackHubService hub = PackHubService.get();
+        return hub == null ? null : new PackHubBridge(plugin, hub);
+    }
+
+    @Override
+    public void expect() {
+        hub.expect(plugin);
+    }
+
+    @Override
+    public void submit(byte[] java) {
+        hub.submit(plugin, java, null);
+    }
+
+    @Override
+    public void withdraw() {
+        hub.withdraw(plugin);
+    }
+
+    @Override
+    public void resend(Player player) {
+        hub.resend(player);
+    }
+
+    @Override
+    public UUID packId() {
+        return hub.javaPackId();
+    }
+
+    @Override
+    public boolean upToDate() {
+        return hub.isUpToDate(plugin);
+    }
+}

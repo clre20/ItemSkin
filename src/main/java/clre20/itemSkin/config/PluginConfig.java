@@ -108,6 +108,36 @@ public final class PluginConfig {
         return yaml.getBoolean("pack.resend-on-update", true);
     }
 
+    public boolean useMcPackHub() {
+        return yaml.getBoolean("pack.use-mcpackhub", true);
+    }
+
+    public boolean useHttpHub() {
+        return yaml.getBoolean("pack.use-httphub", true);
+    }
+
+    public String selfHost() {
+        String s = yaml.getString("pack.self-host.host", "0.0.0.0");
+        return s == null || s.isBlank() ? "0.0.0.0" : s.trim();
+    }
+
+    public int selfPort() {
+        return clamp(yaml.getInt("pack.self-host.port", 52013), 1, 65535);
+    }
+
+    /** 自訂的下載網址根目錄（結尾沒有 /）；auto 時回傳 null。 */
+    public String selfPublicUrl() {
+        String s = yaml.getString("pack.self-host.public-url", "auto");
+        if (s == null || s.isBlank() || s.trim().equalsIgnoreCase("auto")) {
+            return null;
+        }
+        s = s.trim();
+        while (s.endsWith("/")) {
+            s = s.substring(0, s.length() - 1);
+        }
+        return s;
+    }
+
     // ───── 套用 ─────
 
     public boolean perSkinPermission() {

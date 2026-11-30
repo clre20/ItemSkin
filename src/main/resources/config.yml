@@ -42,6 +42,21 @@ pack:
   required: false
   # 重新載入後材質包有變動時，自動重新發送給線上玩家（玩家畫面會短暫重新載入材質）
   resend-on-update: true
+  # 發送方式（依序選第一個可用的）：
+  #   1. MCPackHub：和其他插件的材質包合併成一份再發送；這時 required／join-delay-ticks／send-on-join／resend-on-update 不使用，
+  #      拒絕下載是否踢出依 server.properties 的 require-resource-pack
+  #   2. HttpHub：由 HttpHub 提供下載（所有插件共用 HttpHub 的端口）
+  #   3. 自己開 HTTP 伺服器（self-host）
+  use-mcpackhub: true
+  use-httphub: true
+  self-host:
+    # 綁定的位址與端口（不要和其他插件用同一個端口）
+    host: 0.0.0.0
+    port: 52013
+    # 玩家下載的網址
+    #   auto：用玩家連線時輸入的位址（網域或 IP）加上上面的 port
+    #   使用 BungeeCord／Velocity 等代理，或下載走不同網域時，填完整網址，例如 "http://example.com:52013"
+    public-url: "auto"
 
 # ───────── 套用規則 ─────────
 apply:

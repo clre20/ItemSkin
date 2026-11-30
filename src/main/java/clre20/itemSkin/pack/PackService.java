@@ -56,6 +56,8 @@ public final class PackService implements Listener {
     private volatile String hash;
     private byte[] zip;
     private PackHost host;
+    /** 有裝 MCPackHub 時交給它合併發送；否則為 null。 */
+    private PackHubLink packHub;
     private boolean building;
     private boolean hostWarned;
 
@@ -144,7 +146,7 @@ public final class PackService implements Listener {
                 "size", PackBuilder.size(zip.length),
                 "hash", hash));
         publish();
-        if (oldHash != null && !oldHash.equals(hash) && plugin.config().resendOnUpdate()) {
+        if (packHub == null && oldHash != null && !oldHash.equals(hash) && plugin.config().resendOnUpdate()) {
             for (Player p : Bukkit.getOnlinePlayers()) {
                 PlayerPack state = players.get(p.getUniqueId());
                 if (state != null && state.status != Status.NONE && state.status != Status.DECLINED) {
@@ -155,24 +157,57 @@ public final class PackService implements Listener {
         }
     }
 
-    // ───────── HttpHub ─────────
+    // ───────── 發送方式 ─────────
 
-    /** 連接 HttpHub（啟動時與 HttpHub 啟用時）。 */
+    /**
+     * 選擇發送方式（啟動、重載、MCPackHub 或 HttpHub 啟用／停用時）：
+     * MCPackHub（合併發送）→ HttpHub → 內建 HTTP 伺服器。
+     */
     public void connectHost() {
-        if (host != null) {
-            return;
-        }
-        if (!Bukkit.getPluginManager().isPluginEnabled("HttpHub")) {
-            if (!hostWarned) {
-                plugin.getLogger().warning(plugin.messages().console("httphub-missing"));
-                hostWarned = true;
+        if (plugin.config().useMcPackHub() && Bukkit.getPluginManager().isPluginEnabled("MCPackHub")) {
+            PackHubLink link = packHub;
+            if (link == null) {
+                try {
+                    link = PackHubBridge.create(plugin);
+                } catch (LinkageError e) {
+                    link = null;
+                }
             }
-            return;
+            if (link != null) {
+                if (packHub == null) {
+                    plugin.getLogger().info(plugin.messages().console("mcpackhub-used"));
+                }
+                packHub = link;
+                closeHost();
+                if (zip != null) {
+                    link.submit(zip);
+                } else {
+                    link.expect();
+                }
+                return;
+            }
         }
-        try {
-            host = HttpHubHost.create(plugin);
-        } catch (LinkageError e) {
-            host = null;
+        leavePackHub();
+        closeHost();
+        if (plugin.config().useHttpHub() && Bukkit.getPluginManager().isPluginEnabled("HttpHub")) {
+            try {
+                host = HttpHubHost.create(plugin);
+            } catch (LinkageError e) {
+                host = null;
+            }
+        }
+        if (host == null) {
+            String bind = plugin.config().selfHost();
+            int port = plugin.config().selfPort();
+            try {
+                host = new SelfHost(bind, port, plugin.config().selfPublicUrl());
+                String url = plugin.config().selfPublicUrl();
+                plugin.getLogger().info(plugin.messages().console("self-host-started", "host", bind, "port", port,
+                        "url", url != null ? url : plugin.messages().console("url-auto")));
+            } catch (java.io.IOException | RuntimeException e) {
+                plugin.getLogger().severe(plugin.messages().console("self-host-failed", "port", port,
+                        "reason", String.valueOf(e.getMessage())));
+            }
         }
         if (host == null) {
             if (!hostWarned) {
@@ -186,26 +221,68 @@ public final class PackService implements Listener {
     }
 
     private void publish() {
-        if (host == null || zip == null) {
+        if (zip == null) {
+            return;
+        }
+        PackHubLink link = packHub;
+        if (link != null) {
+            link.submit(zip);
+            return;
+        }
+        if (host == null) {
             return;
         }
         host.publish(zip);
-        plugin.getLogger().info(plugin.messages().console("httphub-published"));
+        if (host instanceof HttpHubHost) {
+            plugin.getLogger().info(plugin.messages().console("httphub-published"));
+        }
         if (!host.running()) {
             plugin.getLogger().warning(plugin.messages().console("httphub-not-running"));
         }
     }
 
-    public void shutdown() {
-        builder.shutdownNow();
-        if (host != null) {
+    private void closeHost() {
+        PackHost h = host;
+        host = null;
+        if (h != null) {
             try {
-                host.close();
+                h.close();
             } catch (LinkageError | RuntimeException ignored) {
                 // HttpHub 已先停用
             }
-            host = null;
         }
+    }
+
+    /** 不再交給 MCPackHub：撤回提交。 */
+    private void leavePackHub() {
+        PackHubLink link = packHub;
+        packHub = null;
+        if (link != null) {
+            try {
+                link.withdraw();
+            } catch (LinkageError | RuntimeException ignored) {
+                // MCPackHub 已先停用
+            }
+        }
+    }
+
+    /** 玩家端目前使用的材質包 ID（交給 MCPackHub 時是合併包的 ID）。 */
+    private UUID activePackId() {
+        PackHubLink link = packHub;
+        if (link != null) {
+            try {
+                return link.packId();
+            } catch (LinkageError | RuntimeException e) {
+                return PACK_ID;
+            }
+        }
+        return PACK_ID;
+    }
+
+    public void shutdown() {
+        builder.shutdownNow();
+        packHub = null;
+        closeHost();
         players.clear();
         zip = null;
     }
@@ -218,6 +295,14 @@ public final class PackService implements Listener {
         String h = hash;
         if (zip == null || h == null) {
             return SendResult.NOT_READY;
+        }
+        PackHubLink link = packHub;
+        if (link != null) {
+            link.resend(player);
+            PlayerPack state = players.computeIfAbsent(player.getUniqueId(), k -> new PlayerPack());
+            state.status = Status.PENDING;
+            state.hash = h;
+            return SendResult.SENT;
         }
         if (host == null) {
             return SendResult.NO_HOST;
@@ -248,7 +333,7 @@ public final class PackService implements Listener {
 
     /** 玩家目前的材質包狀態，對應 messages.yml 的 pack.status-* 鍵。 */
     public String statusKey(Player player) {
-        if (zip == null || host == null) {
+        if (zip == null || (host == null && packHub == null)) {
             return "pack.status-unavailable";
         }
         PlayerPack state = players.get(player.getUniqueId());
@@ -260,18 +345,27 @@ public final class PackService implements Listener {
             case PENDING -> "pack.status-pending";
             case ACCEPTED -> "pack.status-accepted";
             case DOWNLOADED -> "pack.status-downloaded";
-            case LOADED -> hash != null && hash.equals(state.hash) ? "pack.status-loaded" : "pack.status-outdated";
+            case LOADED -> loadedKey(state);
             case DECLINED -> "pack.status-declined";
             case FAILED -> "pack.status-failed";
             case DISCARDED -> "pack.status-discarded";
         };
     }
 
+    private String loadedKey(PlayerPack state) {
+        PackHubLink link = packHub;
+        if (link != null) {
+            // 合併包要等 MCPackHub 合併後才會包含最新的外觀
+            return link.upToDate() ? "pack.status-loaded" : "pack.status-outdated";
+        }
+        return hash != null && hash.equals(state.hash) ? "pack.status-loaded" : "pack.status-outdated";
+    }
+
     // ───────── 事件 ─────────
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
-        if (!plugin.config().sendOnJoin()) {
+        if (packHub != null || !plugin.config().sendOnJoin()) {
             return;
         }
         UUID id = event.getPlayer().getUniqueId();
@@ -296,7 +390,7 @@ public final class PackService implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onStatus(PlayerResourcePackStatusEvent event) {
-        if (!PACK_ID.equals(event.getID())) {
+        if (!activePackId().equals(event.getID())) {
             return;
         }
         PlayerPack state = players.computeIfAbsent(event.getPlayer().getUniqueId(), k -> new PlayerPack());
@@ -312,15 +406,22 @@ public final class PackService implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPluginEnable(PluginEnableEvent event) {
-        if (event.getPlugin().getName().equals("HttpHub")) {
-            connectHost();
+        String name = event.getPlugin().getName();
+        if (name.equals("HttpHub") || name.equals("MCPackHub")) {
+            Bukkit.getScheduler().runTask(plugin, this::connectHost);
         }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPluginDisable(PluginDisableEvent event) {
-        if (event.getPlugin().getName().equals("HttpHub")) {
+        String name = event.getPlugin().getName();
+        if (name.equals("MCPackHub") && packHub != null) {
+            packHub = null;
+            plugin.getLogger().info(plugin.messages().console("mcpackhub-lost"));
+            Bukkit.getScheduler().runTask(plugin, this::connectHost);
+        } else if (name.equals("HttpHub") && host instanceof HttpHubHost) {
             host = null; // HttpHub 停用時會自動移除路徑
+            Bukkit.getScheduler().runTask(plugin, this::connectHost);
         }
     }
 }

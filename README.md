@@ -1,6 +1,6 @@
 # ItemSkin
 
-ItemSkin 是 Paper 26.x 的物品外觀插件。把物品放進箱子介面、挑一個 2D 或 3D 外觀、按下儲存，物品就會換成自訂外觀；材質包由插件自動產生，並透過 [HttpHub](https://github.com/clre20/HttpHub) 發送給玩家，不需要自己架網站或上傳材質包。
+ItemSkin 是 Paper 26.x 的物品外觀插件。把物品放進箱子介面、挑一個 2D 或 3D 外觀、按下儲存，物品就會換成自訂外觀；材質包由插件自動產生並發送給玩家（可交給 [MCPackHub](https://github.com/clre20/MCPackHub) 合併、經 [HttpHub](https://github.com/clre20/HttpHub) 或插件自己提供下載），不需要自己架網站或上傳材質包。
 
 ## 功能特性
 
@@ -16,7 +16,8 @@ ItemSkin 是 Paper 26.x 的物品外觀插件。把物品放進箱子介面、�
   * 儲存時可選擇是否加上看不到的 ItemSkin 標籤
   * 不影響 [Item-lock](https://modrinth.com/plugin/item-lock-clre20) 的物品比對（需 Item-lock 2.4.1 以上）
 - **材質包自動發送**：
-  * 啟動與重新載入時在背景產生材質包，交給 HttpHub 提供下載
+  * 啟動與重新載入時在背景產生材質包
+  * 發送方式依序選第一個可用的：MCPackHub（和其他插件合併成一份）→ HttpHub → 內建 HTTP 伺服器
   * 玩家登入自動接收；外觀有變動時自動重新發送給線上玩家
   * 內容沒變時雜湊不變，玩家不會重複下載
 - **套用狀態查詢**：
@@ -34,7 +35,7 @@ ItemSkin 是 Paper 26.x 的物品外觀插件。把物品放進箱子介面、�
 ## 需求
 
 - Paper 26.1 以上（Java 25）
-- [HttpHub](https://github.com/clre20/HttpHub)（負責發送材質包；沒有安裝時外觀仍可套用，但玩家看不到）
+- 選用：[MCPackHub](https://github.com/clre20/MCPackHub) 或 [HttpHub](https://github.com/clre20/HttpHub)（沒有時插件自己開 HTTP 伺服器，預設端口 52013）
 - 玩家用戶端 1.21.4 以上才看得到外觀
 
 ## 指令與權限
@@ -88,6 +89,8 @@ ItemSkin 是 Paper 26.x 的物品外觀插件。把物品放進箱子介面、�
 | `pack.send-on-join`、`pack.join-delay-ticks` | 登入時自動發送與延遲 |
 | `pack.required` | 是否強制接受材質包 |
 | `pack.resend-on-update` | 外觀變動後自動重新發送 |
+| `pack.use-mcpackhub`、`pack.use-httphub` | 有裝 MCPackHub／HttpHub 時是否交給它們 |
+| `pack.self-host.*` | 內建 HTTP 伺服器的位址、端口與公開網址 |
 | `apply.per-skin-permission` | 每個外觀是否需要個別權限 |
 | `apply.allow-override-other-models` | 是否允許覆蓋其他插件設定的外觀 |
 | `apply.blocked-materials` | 不能套用外觀的物品 |
@@ -106,7 +109,7 @@ ItemSkin 是 Paper 26.x 的物品外觀插件。把物品放進箱子介面、�
 
 # ItemSkin
 
-ItemSkin is an item skin plugin for Paper 26.x. Put an item into a chest GUI, pick a 2D or 3D skin, click save, and the item gets a custom look. The resource pack is generated automatically and delivered through [HttpHub](https://github.com/clre20/HttpHub) — no web hosting or manual uploads.
+ItemSkin is an item skin plugin for Paper 26.x. Put an item into a chest GUI, pick a 2D or 3D skin, click save, and the item gets a custom look. The resource pack is generated automatically and delivered for you (merged by [MCPackHub](https://github.com/clre20/MCPackHub), served by [HttpHub](https://github.com/clre20/HttpHub), or by a built-in HTTP server) — no web hosting or manual uploads.
 
 ## Features
 
@@ -121,7 +124,7 @@ ItemSkin is an item skin plugin for Paper 26.x. Put an item into a chest GUI, pi
 ## Requirements
 
 - Paper 26.1+ (Java 25)
-- [HttpHub](https://github.com/clre20/HttpHub) for pack delivery
+- Optional: [MCPackHub](https://github.com/clre20/MCPackHub) or [HttpHub](https://github.com/clre20/HttpHub) (otherwise a built-in HTTP server on port 52013)
 - Clients 1.21.4+ to see skins
 
 ## Commands & Permissions

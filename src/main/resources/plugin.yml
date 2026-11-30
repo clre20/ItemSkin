@@ -3,9 +3,9 @@ version: '${project.version}'
 main: clre20.itemSkin.ItemSkin
 api-version: '26.1'
 author: clre20
-description: 放入物品、挑選 2D / 3D 外觀，透過 HttpHub 自動發送材質包
+description: 放入物品、挑選 2D / 3D 外觀，自動產生並發送材質包
 website: https://github.com/clre20/ItemSkin
-softdepend: [ HttpHub ]
+softdepend: [ HttpHub, MCPackHub ]
 
 commands:
   itemskin:
