@@ -1,6 +1,6 @@
 # ItemSkin
 
-ItemSkin 是 Paper 26.x 的物品外觀插件。把物品放進箱子介面、挑一個 2D 或 3D 外觀、按下儲存，物品就會換成自訂外觀；材質包由插件自動產生並發送給玩家（可交給 [MCPackHub](https://github.com/clre20/MCPackHub) 合併、經 [HttpHub](https://github.com/clre20/HttpHub) 或插件自己提供下載），不需要自己架網站或上傳材質包。
+ItemSkin 是 Paper 26.1 以上的物品外觀插件。把物品放進箱子介面、挑一個 2D 或 3D 外觀、按下儲存，物品就會換成自訂外觀；材質包由插件自動產生並發送給玩家（可交給 [MCPackHub](https://github.com/clre20/MCPackHub) 合併、經 [HttpHub](https://github.com/clre20/HttpHub) 或插件自己提供下載），不需要自己架網站或上傳材質包。
 
 ## 功能特性
 
@@ -109,23 +109,43 @@ ItemSkin 是 Paper 26.x 的物品外觀插件。把物品放進箱子介面、�
 
 # ItemSkin
 
-ItemSkin is an item skin plugin for Paper 26.x. Put an item into a chest GUI, pick a 2D or 3D skin, click save, and the item gets a custom look. The resource pack is generated automatically and delivered for you (merged by [MCPackHub](https://github.com/clre20/MCPackHub), served by [HttpHub](https://github.com/clre20/HttpHub), or by a built-in HTTP server) — no web hosting or manual uploads.
+ItemSkin is an item skin plugin for Paper 26.1+. Put an item into the chest GUI, pick a 2D or 3D skin and click save, and the item gets a custom look. The resource pack is generated and sent to players automatically (merged by [MCPackHub](https://github.com/clre20/MCPackHub), served by [HttpHub](https://github.com/clre20/HttpHub), or served by the plugin itself), so you don't need a website or manual uploads.
 
 ## Features
 
-- **Chest GUI**: `/itemskin` opens the editor; paged skin list with All / 2D / 3D filter and live previews; left-click only; items are returned on close, quit or shutdown
-- **2D & 3D skins**: 2D from a PNG (animated `.png.mcmeta` supported); 3D from Blockbench Java item models with automatic texture remapping; tools use the handheld pose
-- **Optional hidden tag**: an invisible ItemSkin tag that does not affect [Item-lock](https://modrinth.com/plugin/item-lock-clre20) matching (Item-lock 2.4.1+)
-- **Automatic pack delivery**: built in the background, served by HttpHub, sent on join and re-sent when skins change; unchanged content keeps the same hash
-- **Status check**: pack status button in the GUI, `/itemskin check` for the held item, `/itemskin pack` to re-download
-- **Safe & light**: background single-thread pack builder, disk read only on start and reload, limits on names, sizes, dimensions, counts and pack size; other plugins' item models are not overwritten by default
-- **Config & messages**: all text in `messages.yml` (& codes and `&#RRGGBB`); missing keys auto-filled on start and reload
+- **Chest GUI**:
+  * `/itemskin` opens the editor; left-click an item into the center slot
+  * The skin list has pages and an All / 2D / 3D filter, and icons show a preview of each skin
+  * Left-click only; items are returned when the GUI closes, the player quits or the server stops
+- **2D & 3D skins**:
+  * 2D: one PNG, animated textures supported (`.png.mcmeta`)
+  * 3D: Java item models exported from Blockbench, texture paths remapped automatically
+  * 2D skins on swords, axes, pickaxes and other tools use the handheld pose
+- **Hidden tag (optional)**:
+  * When saving you can choose to add an invisible ItemSkin tag
+  * Does not affect [Item-lock](https://modrinth.com/plugin/item-lock-clre20) item matching (Item-lock 2.4.1+)
+- **Automatic pack delivery**:
+  * The pack is built in the background on start and reload
+  * Delivery uses the first available option: MCPackHub (merged with other plugins' packs) → HttpHub → built-in HTTP server
+  * Players receive it on join; when skins change it is re-sent to online players
+  * Unchanged content keeps the same hash, so players don't download it again
+- **Status check**:
+  * The "pack status" button in the GUI shows whether you have the latest pack and whether the inserted item's skin is in it
+  * Hold an item and run `/itemskin check` to see its skin, tag and pack status
+  * Run `/itemskin pack` to re-download the pack if you can't see skins
+- **Safe & light**:
+  * Reading files and building the pack run on one background thread; the disk is only read on start and reload
+  * Limits on file names, file sizes, image sizes, skin count and pack size
+  * Item models set by other plugins are not overwritten by default; blocked items can be configured
+- **Config & messages**:
+  * All text is in `messages.yml`, with `&` color codes and `&#RRGGBB`
+  * `config.yml` and `messages.yml` fill in missing keys on start and reload
 
 ## Requirements
 
 - Paper 26.1+ (Java 25)
-- Optional: [MCPackHub](https://github.com/clre20/MCPackHub) or [HttpHub](https://github.com/clre20/HttpHub) (otherwise a built-in HTTP server on port 52013)
-- Clients 1.21.4+ to see skins
+- Optional: [MCPackHub](https://github.com/clre20/MCPackHub) or [HttpHub](https://github.com/clre20/HttpHub) (otherwise the plugin runs its own HTTP server, default port 52013)
+- Clients need 1.21.4+ to see skins
 
 ## Commands & Permissions
 
@@ -133,28 +153,63 @@ Main command: `/itemskin`, alias `/items`.
 
 | Command | Description | Executor | Permission Node | Default |
 | :--- | :--- | :--- | :--- | :--- |
-| `/itemskin` | Open the editor (console shows help) | Player / Console | `itemskin.use` | OP |
-| `/itemskin help` | List available commands | Player / Console | `itemskin.help` | Everyone |
+| `/itemskin` | Opens the editor for players, shows help in the console | Player / Console | `itemskin.use` | OP |
+| `/itemskin help` | List the commands you can use | Player / Console | `itemskin.help` | Everyone |
 | `/itemskin open` | Open the skin editor | Player | `itemskin.use` | OP |
 | `/itemskin check` | Show the held item's skin and your pack status | Player | `itemskin.check` | Everyone |
 | `/itemskin pack` | Re-download the resource pack (5 s cooldown) | Player | `itemskin.pack` | Everyone |
-| `/itemskin reload` | Reload config, messages and skins; rebuild the pack | Player / Console | `itemskin.reload` | OP |
-| `/itemskin version` | Check GitHub for updates | Player / Console | `itemskin.version` | OP |
+| `/itemskin reload` | Reload config, messages and skins, and rebuild the pack | Player / Console | `itemskin.reload` | OP |
+| `/itemskin version` | Check GitHub for a new version | Player / Console | `itemskin.version` | OP |
 
 > - `itemskin.*` grants all of the above
-> - With `apply.per-skin-permission`, each skin needs `itemskin.skin.<2d|3d>.<name>` (or `itemskin.skin.*`)
+> - With `apply.per-skin-permission` on, each skin needs `itemskin.skin.<2d|3d>.<name>` (or `itemskin.skin.*`)
+> - Players with `itemskin.version` get a notice 3 seconds after joining when a new version is out
 
 ## Usage Examples
 
 ### 1. Add a 2D skin
-Put `dragon_sword.png` into `plugins/ItemSkin/skins/2d/`, then run `/itemskin reload`.
+1. Put `dragon_sword.png` into `plugins/ItemSkin/skins/2d/`
+2. Run:
+```bash
+/itemskin reload
+```
+3. Online players receive the new pack automatically.
 
 ### 2. Add a 3D skin
-Export a Java item model from Blockbench, put the `.json` (preferably `model.json`) and `.png` files into `plugins/ItemSkin/skins/3d/magic_staff/`, then run `/itemskin reload`.
+1. Export a "Java item model" from Blockbench to get the `.json` and `.png` textures
+2. Create `plugins/ItemSkin/skins/3d/magic_staff/` and put the `.json` and `.png` files inside (naming the `.json` `model.json` is recommended)
+3. Run `/itemskin reload`
 
 ### 3. Skin an item
-Run `/itemskin`, left-click the item into the center slot, choose the hidden tag option, pick a skin and click Save.
+1. Run `/itemskin` to open the GUI
+2. Left-click the item into the center slot and choose whether to add the hidden tag
+3. Click "Choose skin", pick one, then click "Save"
+4. Close the GUI; the item returns to your inventory
 
-## Configurable Message Keys
+## Configuration
 
-All text lives in `messages.yml`; variables use `{name}`.
+Main `config.yml` options:
+
+| Option | Description |
+| :--- | :--- |
+| `skins.*` | Texture and model size limits, image size, skin count, handheld pose for tools |
+| `pack.max-size-mb` | Pack size limit |
+| `pack.min-format`, `pack.max-format` | Supported pack format range |
+| `pack.send-on-join`, `pack.join-delay-ticks` | Send on join and the delay |
+| `pack.required` | Force players to accept the pack |
+| `pack.resend-on-update` | Re-send the pack after skins change |
+| `pack.use-mcpackhub`, `pack.use-httphub` | Hand the pack to MCPackHub / HttpHub when installed |
+| `pack.self-host.*` | Address, port and public URL of the built-in HTTP server |
+| `apply.per-skin-permission` | Require a permission for each skin |
+| `apply.allow-override-other-models` | Allow overwriting item models set by other plugins |
+| `apply.blocked-materials` | Items that can't get a skin |
+| `apply.tag-default` | Whether the hidden tag is on by default |
+| `update-checker.check-on-startup`, `update-checker.notify-on-join` | Update checks |
+
+All messages are in `messages.yml`; variables use `{name}`.
+
+## For Other Plugins
+
+- Skin: the item's `item_model` component in the `itemskin` namespace (e.g. `itemskin:2d/dragon_sword`, `itemskin:3d/magic_staff`)
+- Hidden tag: PDC `itemskin:skin`, the value is the skin id (e.g. `2d/dragon_sword`)
+- GUI identification: every chest GUI uses the InventoryHolder `clre20.itemSkin.gui.ItemSkinHolder`, and buttons carry the PDC `itemskin:gui`
