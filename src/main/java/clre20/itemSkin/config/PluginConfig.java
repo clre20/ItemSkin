@@ -1,6 +1,7 @@
 package clre20.itemSkin.config;
 
 import clre20.itemSkin.ItemSkin;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.configuration.file.YamlConfiguration;
 
@@ -26,7 +27,7 @@ public final class PluginConfig {
     }
 
     public void load() {
-        YamlFiles.Loaded loaded = YamlFiles.load(plugin, "config.yml", null,
+        YamlFiles.Loaded loaded = YamlFiles.load(plugin, "config.yml", PluginConfig::migrate,
                 (file, reason) -> plugin.getLogger().warning("config.yml: " + reason));
         yaml = loaded.yaml();
         lastFilled = loaded.filled();
@@ -42,6 +43,20 @@ public final class PluginConfig {
             }
         }
         blockedMaterials = blocked;
+    }
+
+    /**
+     * 舊版設定搬移：
+     * <ul>
+     *   <li>config-version 1 的 pack.required 預設是 false；1.2.0 起預設改為 auto（照 server.properties）。
+     *   舊檔維持預設 false 的改成 auto，填 true 的保留。</li>
+     * </ul>
+     */
+    private static void migrate(YamlConfiguration user, YamlConfiguration merged) {
+        int version = user.getInt("config-version", 1);
+        if (version < 2 && user.isBoolean("pack.required") && !user.getBoolean("pack.required")) {
+            merged.set("pack.required", "auto");
+        }
     }
 
     public int lastFilled() {
@@ -100,8 +115,20 @@ public final class PluginConfig {
         return yaml.getBoolean("pack.send-on-join", true);
     }
 
+    /** 是否強制接受材質包；auto（預設）照 server.properties 的 require-resource-pack。 */
     public boolean packRequired() {
-        return yaml.getBoolean("pack.required", false);
+        Object v = yaml.get("pack.required", "auto");
+        if (v instanceof Boolean b) {
+            return b;
+        }
+        String s = String.valueOf(v).trim().toLowerCase(Locale.ROOT);
+        if (s.equals("true")) {
+            return true;
+        }
+        if (s.equals("false")) {
+            return false;
+        }
+        return Bukkit.getServer().isResourcePackRequired();
     }
 
     public boolean resendOnUpdate() {
@@ -154,6 +181,95 @@ public final class PluginConfig {
 
     public boolean tagDefault() {
         return yaml.getBoolean("apply.tag-default", true);
+    }
+
+    // ───── 規則自動套用 ─────
+
+    public boolean rulesEnabled() {
+        return yaml.getBoolean("rules.enabled", true);
+    }
+
+    public boolean ruleApplyOnJoin() {
+        return yaml.getBoolean("rules.apply-on.join", true);
+    }
+
+    public boolean ruleApplyOnOpen() {
+        return yaml.getBoolean("rules.apply-on.open-container", true);
+    }
+
+    public boolean ruleApplyOnPickup() {
+        return yaml.getBoolean("rules.apply-on.pickup", true);
+    }
+
+    public boolean ruleApplyOnHeld() {
+        return yaml.getBoolean("rules.apply-on.held", true);
+    }
+
+    public int ruleMaxRules() {
+        return clamp(yaml.getInt("rules.max-rules", 1000), 1, 100000);
+    }
+
+    public int ruleMaxTemplateBytes() {
+        return clamp(yaml.getInt("rules.max-template-kb", 64), 1, 1024) * 1024;
+    }
+
+    public int ruleRemovedKeepDays() {
+        return clamp(yaml.getInt("rules.removed-keep-days", 90), 1, 3650);
+    }
+
+    /** yaml、sqlite 或 mysql（寫錯時用 yaml）。 */
+    public String ruleStorageType() {
+        String s = yaml.getString("rules.storage.type", "yaml");
+        s = s == null ? "yaml" : s.trim().toLowerCase(Locale.ROOT);
+        return switch (s) {
+            case "sqlite", "mysql" -> s;
+            default -> "yaml";
+        };
+    }
+
+    /** SQLite 檔名（只能是插件資料夾裡的檔名，不能含路徑）。 */
+    public String ruleSqliteFile() {
+        String s = yaml.getString("rules.storage.sqlite-file", "rules.db");
+        if (s == null || !s.matches("[A-Za-z0-9_.-]{1,64}") || s.startsWith(".")) {
+            return "rules.db";
+        }
+        return s;
+    }
+
+    public String ruleTablePrefix() {
+        String s = yaml.getString("rules.storage.table-prefix", "itemskin_");
+        if (s == null || !s.matches("[A-Za-z0-9_]{0,32}")) {
+            return "itemskin_";
+        }
+        return s;
+    }
+
+    public String mysqlHost() {
+        String s = yaml.getString("rules.storage.mysql.host", "localhost");
+        return s == null || !s.matches("[A-Za-z0-9.:\\[\\]_-]{1,255}") ? "localhost" : s;
+    }
+
+    public int mysqlPort() {
+        return clamp(yaml.getInt("rules.storage.mysql.port", 3306), 1, 65535);
+    }
+
+    public String mysqlDatabase() {
+        String s = yaml.getString("rules.storage.mysql.database", "minecraft");
+        return s == null || !s.matches("[A-Za-z0-9_$-]{1,64}") ? "minecraft" : s;
+    }
+
+    public String mysqlUser() {
+        String s = yaml.getString("rules.storage.mysql.username", "root");
+        return s == null ? "root" : s;
+    }
+
+    public String mysqlPassword() {
+        String s = yaml.getString("rules.storage.mysql.password", "");
+        return s == null ? "" : s;
+    }
+
+    public boolean mysqlSsl() {
+        return yaml.getBoolean("rules.storage.mysql.use-ssl", false);
     }
 
     // ───── 更新檢查 ─────

@@ -17,18 +17,21 @@ import java.util.Set;
  * <ul>
  *   <li>外觀：item_model 組件，命名空間 itemskin（例如 itemskin:2d/dragon_sword）</li>
  *   <li>隱藏標籤：PDC itemskin:skin = 外觀 id（看不到，Item-lock 比對時會忽略）</li>
+ *   <li>規則標記：PDC itemskin:rule = 規則名稱:版本（外觀由規則自動套用，Item-lock 比對時會忽略）</li>
  * </ul>
  * 只在主執行緒使用。
  */
 public final class SkinItems {
 
     private final NamespacedKey tagKey;
+    private final NamespacedKey ruleKey;
     private final Plugin plugin;
     private final Set<Material> tools;
 
     public SkinItems(Plugin plugin) {
         this.plugin = plugin;
         this.tagKey = new NamespacedKey(plugin, "skin");
+        this.ruleKey = new NamespacedKey(plugin, "rule");
         Set<Material> t = EnumSet.noneOf(Material.class);
         for (Material m : Material.values()) {
             if (m.isLegacy() || !m.isItem()) {
@@ -81,6 +84,10 @@ public final class SkinItems {
             meta.getPersistentDataContainer().remove(tagKey);
             changed = true;
         }
+        if (meta.getPersistentDataContainer().has(ruleKey)) {
+            meta.getPersistentDataContainer().remove(ruleKey);
+            changed = true;
+        }
         if (changed) {
             item.setItemMeta(meta);
         }
@@ -116,6 +123,74 @@ public final class SkinItems {
     public boolean hasForeignModel(ItemMeta meta) {
         return meta != null && meta.hasItemModel()
                 && !PackBuilder.NAMESPACE.equals(meta.getItemModel().getNamespace());
+    }
+
+    public boolean isTool(Material material) {
+        return tools.contains(material);
+    }
+
+    /** 外觀要設定的 item_model 鍵。 */
+    public NamespacedKey modelKey(Skin skin, Material material, boolean handheldForTools) {
+        return new NamespacedKey(plugin, skin.modelPath(handheldForTools && tools.contains(material)));
+    }
+
+    /** 物品上的規則標記（規則名稱:版本）；沒有時回傳 null。 */
+    public String ruleMarker(ItemMeta meta) {
+        return meta == null ? null : meta.getPersistentDataContainer().get(ruleKey, PersistentDataType.STRING);
+    }
+
+    /** 由規則套用外觀：設定 item_model、規則標記，標籤依 tag 加上或移除。呼叫端負責 setItemMeta。 */
+    public void applyRule(ItemMeta meta, NamespacedKey model, String skinId, String marker, boolean tag) {
+        meta.setItemModel(model);
+        PersistentDataContainer pdc = meta.getPersistentDataContainer();
+        pdc.set(ruleKey, PersistentDataType.STRING, marker);
+        if (tag) {
+            pdc.set(tagKey, PersistentDataType.STRING, skinId);
+        } else {
+            pdc.remove(tagKey);
+        }
+    }
+
+    /** 移除規則套上的外觀（只動 itemskin 的 item_model）、規則標記與標籤。呼叫端負責 setItemMeta。 */
+    public void stripRule(ItemMeta meta) {
+        if (isOurs(meta)) {
+            meta.setItemModel(null);
+        }
+        PersistentDataContainer pdc = meta.getPersistentDataContainer();
+        pdc.remove(ruleKey);
+        pdc.remove(tagKey);
+    }
+
+    /**
+     * 去掉 ItemSkin 的痕跡（itemskin 的 item_model、所有 itemskin: PDC）、耐久、修復成本與數量，
+     * 用於規則的範本比對（與 Item-lock 的比對方式一致）。回傳新的物品，不改動原物品。
+     */
+    public ItemStack normalize(ItemStack item) {
+        ItemStack copy = item.clone();
+        copy.setAmount(1);
+        ItemMeta meta = copy.getItemMeta();
+        if (meta == null) {
+            return copy;
+        }
+        if (isOurs(meta)) {
+            meta.setItemModel(null);
+        }
+        PersistentDataContainer pdc = meta.getPersistentDataContainer();
+        if (!pdc.isEmpty()) {
+            for (NamespacedKey key : new java.util.ArrayList<>(pdc.getKeys())) {
+                if (PackBuilder.NAMESPACE.equals(key.getNamespace())) {
+                    pdc.remove(key);
+                }
+            }
+        }
+        if (meta instanceof org.bukkit.inventory.meta.Damageable d && d.hasDamage()) {
+            d.setDamage(0);
+        }
+        if (meta instanceof org.bukkit.inventory.meta.Repairable r && r.hasRepairCost()) {
+            r.setRepairCost(0);
+        }
+        copy.setItemMeta(meta);
+        return copy;
     }
 
     /** 給介面預覽用：設定 item_model（不加標籤）。 */

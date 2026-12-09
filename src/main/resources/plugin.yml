@@ -5,12 +5,12 @@ api-version: '26.1'
 author: clre20
 description: 放入物品、挑選 2D / 3D 外觀，自動產生並發送材質包
 website: https://github.com/clre20/ItemSkin
-softdepend: [ HttpHub, MCPackHub ]
+softdepend: [ HttpHub, MCPackHub, MythicMobs ]
 
 commands:
   itemskin:
     description: ItemSkin 主指令
-    usage: /<command> [help|open|check|pack|reload|version]
+    usage: /<command> [help|open|check|pack|rule|reload|version]
     aliases: [ items ]
 
 permissions:
@@ -26,8 +26,11 @@ permissions:
   itemskin.pack:
     description: 重新接收材質包
     default: true
+  itemskin.rule:
+    description: 管理自動套用規則（建立、改外觀、刪除、列出、立即更新）
+    default: op
   itemskin.reload:
-    description: 重新載入設定、訊息與外觀，並重建材質包
+    description: 重新載入設定、訊息、外觀與規則，並重建材質包
     default: op
   itemskin.version:
     description: 查看版本並檢查更新，有新版時登入會收到提醒
@@ -43,6 +46,7 @@ permissions:
       itemskin.use: true
       itemskin.check: true
       itemskin.pack: true
+      itemskin.rule: true
       itemskin.reload: true
       itemskin.version: true
       itemskin.skin.*: true

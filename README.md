@@ -15,10 +15,17 @@ ItemSkin 是 Paper 26.1 以上的物品外觀插件。把物品放進箱子介�
 - **隱藏標籤（可選）**：
   * 儲存時可選擇是否加上看不到的 ItemSkin 標籤
   * 不影響 [Item-lock](https://modrinth.com/plugin/item-lock-clre20) 的物品比對（需 Item-lock 2.4.1 以上）
+- **規則自動套用（已發出的物品一起換）**：
+  * 手拿物品輸入 `/itemskin rule add <名稱> <外觀>`，這個物品就成為範本
+  * 和範本相同的物品（不比耐久、修復成本、數量）在玩家登入、打開容器、撿起、切換手持時自動換上外觀
+  * 也能用 MythicMobs 物品 ID 比對（`mythic` 模式）
+  * 規則優先：符合規則的物品一律使用規則的外觀；改規則的外觀，已套用的物品跟著換；刪除規則，規則套上的外觀會被移除
+  * 規則可用 yaml（資料夾分類）、SQLite 或 MySQL 存放
 - **材質包自動發送**：
   * 啟動與重新載入時在背景產生材質包
   * 發送方式依序選第一個可用的：MCPackHub（和其他插件合併成一份）→ HttpHub → 內建 HTTP 伺服器
   * 玩家登入自動接收；外觀有變動時自動重新發送給線上玩家
+  * 是否強制接受預設照 server.properties 的 `require-resource-pack`
   * 內容沒變時雜湊不變，玩家不會重複下載
 - **套用狀態查詢**：
   * 介面內的「材質包狀態」顯示你是否已載入最新材質包，以及放入物品的外觀是否在材質包中
@@ -36,7 +43,8 @@ ItemSkin 是 Paper 26.1 以上的物品外觀插件。把物品放進箱子介�
 
 - Paper 26.1 以上（Java 25）
 - 選用：[MCPackHub](https://github.com/clre20/MCPackHub) 或 [HttpHub](https://github.com/clre20/HttpHub)（沒有時插件自己開 HTTP 伺服器，預設端口 52013）
-- 玩家用戶端 1.21.4 以上才看得到外觀
+- 選用：MythicMobs（使用 `mythic` 比對模式時）
+- 玩家用戶端 1.21.4 以上才看得到外觀；透過 ViaVersion 連線的舊版用戶端與基岩版（Geyser）玩家會看到原版物品
 
 ## 指令與權限
 
@@ -49,7 +57,12 @@ ItemSkin 是 Paper 26.1 以上的物品外觀插件。把物品放進箱子介�
 | `/itemskin open` | 開啟外觀編輯介面 | 玩家 | `itemskin.use` | OP |
 | `/itemskin check` | 查詢手上物品的外觀與材質包狀態 | 玩家 | `itemskin.check` | 所有人 |
 | `/itemskin pack` | 重新接收材質包（冷卻 5 秒） | 玩家 | `itemskin.pack` | 所有人 |
-| `/itemskin reload` | 重新載入設定、訊息與外觀，重建材質包 | 遊戲內／後台 | `itemskin.reload` | OP |
+| `/itemskin rule add <[分類/]名稱> <外觀> [template\|mythic]` | 以手上的物品建立或覆寫規則 | 玩家 | `itemskin.rule` | OP |
+| `/itemskin rule skin <名稱> <外觀>` | 只改規則的外觀 | 遊戲內／後台 | `itemskin.rule` | OP |
+| `/itemskin rule remove <名稱>` | 刪除規則（規則套上的外觀會被移除） | 遊戲內／後台 | `itemskin.rule` | OP |
+| `/itemskin rule list [頁]` | 列出規則 | 遊戲內／後台 | `itemskin.rule` | OP |
+| `/itemskin rule scan` | 立即更新所有線上玩家的背包與終界箱 | 遊戲內／後台 | `itemskin.rule` | OP |
+| `/itemskin reload` | 重新載入設定、訊息、外觀與規則，重建材質包 | 遊戲內／後台 | `itemskin.reload` | OP |
 | `/itemskin version` | 檢查 GitHub 新版本 | 遊戲內／後台 | `itemskin.version` | OP |
 
 > - `itemskin.*` 包含以上全部權限
@@ -77,6 +90,17 @@ ItemSkin 是 Paper 26.1 以上的物品外觀插件。把物品放進箱子介�
 3. 點「選擇外觀」挑一個外觀，再點「儲存」
 4. 關閉介面，物品會回到背包
 
+### 4. 讓已發出去的物品一起換外觀
+1. 手拿一個原本的物品（例如之前發出去的活動武器）
+2. 輸入：
+```bash
+/itemskin rule add event/dragon_blade 2d/dragon_sword
+```
+3. 線上玩家身上相同的物品立即換上外觀；其他玩家登入、打開箱子時跟著換
+4. 之後想換外觀：`/itemskin rule skin dragon_blade 3d/new_blade`
+
+> 由規則管理的物品不能在編輯介面裡修改外觀，請改規則。
+
 ## 設定檔
 
 `config.yml` 主要項目：
@@ -87,7 +111,7 @@ ItemSkin 是 Paper 26.1 以上的物品外觀插件。把物品放進箱子介�
 | `pack.max-size-mb` | 材質包大小上限 |
 | `pack.min-format`、`pack.max-format` | 材質包支援的格式範圍 |
 | `pack.send-on-join`、`pack.join-delay-ticks` | 登入時自動發送與延遲 |
-| `pack.required` | 是否強制接受材質包 |
+| `pack.required` | 是否強制接受材質包；`auto` 照 server.properties |
 | `pack.resend-on-update` | 外觀變動後自動重新發送 |
 | `pack.use-mcpackhub`、`pack.use-httphub` | 有裝 MCPackHub／HttpHub 時是否交給它們 |
 | `pack.self-host.*` | 內建 HTTP 伺服器的位址、端口與公開網址 |
@@ -95,6 +119,10 @@ ItemSkin 是 Paper 26.1 以上的物品外觀插件。把物品放進箱子介�
 | `apply.allow-override-other-models` | 是否允許覆蓋其他插件設定的外觀 |
 | `apply.blocked-materials` | 不能套用外觀的物品 |
 | `apply.tag-default` | 隱藏標籤預設是否開啟 |
+| `rules.enabled`、`rules.apply-on.*` | 規則開關與觸發時機（登入、開容器、撿起、切換手持） |
+| `rules.max-rules`、`rules.max-template-kb` | 規則數量與範本大小上限 |
+| `rules.removed-keep-days` | 刪除的規則保留幾天（期間內移除規則套上的外觀） |
+| `rules.storage.*` | 規則存放方式：yaml、sqlite、mysql |
 | `update-checker.check-on-startup`、`update-checker.notify-on-join` | 版本檢查 |
 
 所有訊息都在 `messages.yml`，變數格式為 `{名稱}`。
@@ -103,6 +131,7 @@ ItemSkin 是 Paper 26.1 以上的物品外觀插件。把物品放進箱子介�
 
 - 外觀：物品的 `item_model` 組件，命名空間 `itemskin`（例如 `itemskin:2d/dragon_sword`、`itemskin:3d/magic_staff`）
 - 隱藏標籤：PDC `itemskin:skin`，值為外觀 id（例如 `2d/dragon_sword`）
+- 規則標記：PDC `itemskin:rule`，值為 `規則名稱:版本`，代表外觀由規則套用
 - 介面識別：所有箱子介面的 InventoryHolder 為 `clre20.itemSkin.gui.ItemSkinHolder`，按鈕帶有 PDC `itemskin:gui`
 
 ---
@@ -124,10 +153,17 @@ ItemSkin is an item skin plugin for Paper 26.1+. Put an item into the chest GUI,
 - **Hidden tag (optional)**:
   * When saving you can choose to add an invisible ItemSkin tag
   * Does not affect [Item-lock](https://modrinth.com/plugin/item-lock-clre20) item matching (Item-lock 2.4.1+)
+- **Rules (update items already handed out)**:
+  * Hold an item and run `/itemskin rule add <name> <skin>`; the item becomes the template
+  * Items identical to the template (ignoring durability, repair cost and amount) get the skin when players join, open a container, pick items up or switch hotbar slots
+  * MythicMobs item ID matching is also available (`mythic` mode)
+  * Rules win: matching items always use the rule's skin; changing a rule's skin updates items already skinned; removing a rule removes the skins it applied
+  * Rules are stored in yaml (with folders), SQLite or MySQL
 - **Automatic pack delivery**:
   * The pack is built in the background on start and reload
   * Delivery uses the first available option: MCPackHub (merged with other plugins' packs) → HttpHub → built-in HTTP server
   * Players receive it on join; when skins change it is re-sent to online players
+  * Whether the pack is required follows `require-resource-pack` in server.properties by default
   * Unchanged content keeps the same hash, so players don't download it again
 - **Status check**:
   * The "pack status" button in the GUI shows whether you have the latest pack and whether the inserted item's skin is in it
@@ -145,7 +181,8 @@ ItemSkin is an item skin plugin for Paper 26.1+. Put an item into the chest GUI,
 
 - Paper 26.1+ (Java 25)
 - Optional: [MCPackHub](https://github.com/clre20/MCPackHub) or [HttpHub](https://github.com/clre20/HttpHub) (otherwise the plugin runs its own HTTP server, default port 52013)
-- Clients need 1.21.4+ to see skins
+- Optional: MythicMobs (for the `mythic` match mode)
+- Clients need 1.21.4+ to see skins; older clients via ViaVersion and Bedrock (Geyser) players see the vanilla item
 
 ## Commands & Permissions
 
@@ -158,7 +195,12 @@ Main command: `/itemskin`, alias `/items`.
 | `/itemskin open` | Open the skin editor | Player | `itemskin.use` | OP |
 | `/itemskin check` | Show the held item's skin and your pack status | Player | `itemskin.check` | Everyone |
 | `/itemskin pack` | Re-download the resource pack (5 s cooldown) | Player | `itemskin.pack` | Everyone |
-| `/itemskin reload` | Reload config, messages and skins, and rebuild the pack | Player / Console | `itemskin.reload` | OP |
+| `/itemskin rule add <[folder/]name> <skin> [template\|mythic]` | Create or overwrite a rule from the held item | Player | `itemskin.rule` | OP |
+| `/itemskin rule skin <name> <skin>` | Change only the rule's skin | Player / Console | `itemskin.rule` | OP |
+| `/itemskin rule remove <name>` | Remove a rule (skins it applied are removed) | Player / Console | `itemskin.rule` | OP |
+| `/itemskin rule list [page]` | List rules | Player / Console | `itemskin.rule` | OP |
+| `/itemskin rule scan` | Update all online players' inventories and ender chests now | Player / Console | `itemskin.rule` | OP |
+| `/itemskin reload` | Reload config, messages, skins and rules, and rebuild the pack | Player / Console | `itemskin.reload` | OP |
 | `/itemskin version` | Check GitHub for a new version | Player / Console | `itemskin.version` | OP |
 
 > - `itemskin.*` grants all of the above
@@ -186,6 +228,17 @@ Main command: `/itemskin`, alias `/items`.
 3. Click "Choose skin", pick one, then click "Save"
 4. Close the GUI; the item returns to your inventory
 
+### 4. Update items already handed out
+1. Hold one of the original items (for example an event weapon given out earlier)
+2. Run:
+```bash
+/itemskin rule add event/dragon_blade 2d/dragon_sword
+```
+3. Matching items on online players change right away; others change when players join or open containers
+4. To change the skin later: `/itemskin rule skin dragon_blade 3d/new_blade`
+
+> Items managed by a rule can't be changed in the editor GUI; change the rule instead.
+
 ## Configuration
 
 Main `config.yml` options:
@@ -196,7 +249,7 @@ Main `config.yml` options:
 | `pack.max-size-mb` | Pack size limit |
 | `pack.min-format`, `pack.max-format` | Supported pack format range |
 | `pack.send-on-join`, `pack.join-delay-ticks` | Send on join and the delay |
-| `pack.required` | Force players to accept the pack |
+| `pack.required` | Force players to accept the pack; `auto` follows server.properties |
 | `pack.resend-on-update` | Re-send the pack after skins change |
 | `pack.use-mcpackhub`, `pack.use-httphub` | Hand the pack to MCPackHub / HttpHub when installed |
 | `pack.self-host.*` | Address, port and public URL of the built-in HTTP server |
@@ -204,6 +257,10 @@ Main `config.yml` options:
 | `apply.allow-override-other-models` | Allow overwriting item models set by other plugins |
 | `apply.blocked-materials` | Items that can't get a skin |
 | `apply.tag-default` | Whether the hidden tag is on by default |
+| `rules.enabled`, `rules.apply-on.*` | Rule switch and triggers (join, open container, pickup, held slot) |
+| `rules.max-rules`, `rules.max-template-kb` | Rule count and template size limits |
+| `rules.removed-keep-days` | Days a removed rule is kept (skins it applied are removed during this time) |
+| `rules.storage.*` | Rule storage: yaml, sqlite, mysql |
 | `update-checker.check-on-startup`, `update-checker.notify-on-join` | Update checks |
 
 All messages are in `messages.yml`; variables use `{name}`.
@@ -212,4 +269,5 @@ All messages are in `messages.yml`; variables use `{name}`.
 
 - Skin: the item's `item_model` component in the `itemskin` namespace (e.g. `itemskin:2d/dragon_sword`, `itemskin:3d/magic_staff`)
 - Hidden tag: PDC `itemskin:skin`, the value is the skin id (e.g. `2d/dragon_sword`)
+- Rule marker: PDC `itemskin:rule`, value `rule-name:revision`, meaning the skin was applied by a rule
 - GUI identification: every chest GUI uses the InventoryHolder `clre20.itemSkin.gui.ItemSkinHolder`, and buttons carry the PDC `itemskin:gui`

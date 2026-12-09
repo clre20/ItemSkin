@@ -5,6 +5,7 @@ import clre20.itemSkin.config.Messages;
 import clre20.itemSkin.config.PluginConfig;
 import clre20.itemSkin.gui.GuiManager;
 import clre20.itemSkin.pack.PackService;
+import clre20.itemSkin.rule.RuleService;
 import clre20.itemSkin.skin.SkinItems;
 import clre20.itemSkin.update.UpdateChecker;
 import clre20.itemSkin.update.UpdateNotifier;
@@ -19,6 +20,7 @@ public final class ItemSkin extends JavaPlugin {
     private SkinItems items;
     private PackService packs;
     private GuiManager gui;
+    private RuleService rules;
     private UpdateChecker updates;
     private UpdateNotifier updateNotifier;
 
@@ -31,11 +33,13 @@ public final class ItemSkin extends JavaPlugin {
         items = new SkinItems(this);
         packs = new PackService(this);
         gui = new GuiManager(this);
+        rules = new RuleService(this);
         updates = new UpdateChecker(getPluginMeta().getVersion());
         updateNotifier = new UpdateNotifier(this);
 
         getServer().getPluginManager().registerEvents(packs, this);
         getServer().getPluginManager().registerEvents(gui, this);
+        getServer().getPluginManager().registerEvents(rules, this);
         getServer().getPluginManager().registerEvents(updateNotifier, this);
 
         PluginCommand command = getCommand("itemskin");
@@ -47,6 +51,7 @@ public final class ItemSkin extends JavaPlugin {
 
         packs.connectHost();
         packs.rebuild(null);
+        rules.reload(null);
         if (getServer().getPluginManager().isPluginEnabled("HttpHub") && clre20.httpHub.api.HttpHubAPI.isAvailable()) {
             if (config().updateCheckOnStartup()) clre20.httpHub.api.HttpHubAPI.registerUpdateCheck(this, clre20.itemSkin.update.UpdateChecker.REPO, getPluginMeta().getVersion(), "itemskin.version", null);
         } else {
@@ -58,6 +63,9 @@ public final class ItemSkin extends JavaPlugin {
     public void onDisable() {
         if (gui != null) {
             gui.shutdown();
+        }
+        if (rules != null) {
+            rules.shutdown();
         }
         if (packs != null) {
             packs.shutdown();
@@ -98,6 +106,10 @@ public final class ItemSkin extends JavaPlugin {
 
     public GuiManager gui() {
         return gui;
+    }
+
+    public RuleService rules() {
+        return rules;
     }
 
     public UpdateChecker updates() {

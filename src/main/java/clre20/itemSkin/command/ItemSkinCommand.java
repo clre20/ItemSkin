@@ -24,6 +24,7 @@ public final class ItemSkinCommand implements TabExecutor {
         OPEN("open", "itemskin.use"),
         CHECK("check", "itemskin.check"),
         PACK("pack", "itemskin.pack"),
+        RULE("rule", "itemskin.rule"),
         RELOAD("reload", "itemskin.reload"),
         VERSION("version", "itemskin.version");
 
@@ -47,9 +48,11 @@ public final class ItemSkinCommand implements TabExecutor {
     }
 
     private final ItemSkin plugin;
+    private final RuleCommand rule;
 
     public ItemSkinCommand(ItemSkin plugin) {
         this.plugin = plugin;
+        this.rule = new RuleCommand(plugin);
     }
 
     @Override
@@ -93,6 +96,7 @@ public final class ItemSkinCommand implements TabExecutor {
                     plugin.messages().send(sender, "command.player-only");
                 }
             }
+            case RULE -> rule.run(sender, label, args);
             case RELOAD -> reload(sender);
             case VERSION -> plugin.updateNotifier().showTo(sender);
         }
@@ -131,6 +135,12 @@ public final class ItemSkinCommand implements TabExecutor {
             plugin.messages().raw(player, "check.skin-none");
         }
         plugin.messages().raw(player, plugin.items().hasTag(meta) ? "check.tag-yes" : "check.tag-no");
+        String ruleName = plugin.rules().managingRule(item);
+        if (ruleName != null) {
+            plugin.messages().raw(player, "check.rule", "rule", ruleName);
+        } else {
+            plugin.messages().raw(player, "check.rule-none");
+        }
         plugin.messages().raw(player, "check.pack-line",
                 "status", plugin.messages().get(plugin.packs().statusKey(player)));
         if (!"pack.status-loaded".equals(plugin.packs().statusKey(player)) && player.hasPermission(Sub.PACK.permission)) {
@@ -146,8 +156,18 @@ public final class ItemSkinCommand implements TabExecutor {
         plugin.loadFiles();
         plugin.packs().connectHost();
         plugin.messages().send(sender, "command.reloading");
+        plugin.rules().reload(count -> {
+            if (count >= 0 && (!(sender instanceof Player p) || p.isOnline())) {
+                plugin.messages().send(sender, "command.rules-reloaded", "count", count,
+                        "storage", plugin.rules().storageName());
+            }
+        });
         plugin.packs().rebuild(r -> {
             plugin.gui().refreshOpen();
+            // 外觀可能新增或刪除：讓線上玩家身上的規則物品跟著更新
+            if (plugin.rules().ready()) {
+                plugin.rules().scanOnline();
+            }
             if (sender instanceof Player p && !p.isOnline()) {
                 return;
             }
@@ -171,6 +191,8 @@ public final class ItemSkinCommand implements TabExecutor {
                     out.add(sub.name);
                 }
             }
+        } else if (args.length >= 2 && Sub.of(args[0]) == Sub.RULE && sender.hasPermission(Sub.RULE.permission)) {
+            return rule.complete(args);
         }
         return out;
     }

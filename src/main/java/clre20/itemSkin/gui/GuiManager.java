@@ -407,6 +407,9 @@ public final class GuiManager implements Listener {
             plugin.messages().send(player, "editor.other-model");
             return;
         }
+        if (ruleManaged(player, item)) {
+            return;
+        }
         ItemStack result = item.clone();
         plugin.items().apply(result, skin, s.tag, plugin.config().handheldForTools());
         s.editor.setItem(SLOT_INPUT, result);
@@ -421,6 +424,9 @@ public final class GuiManager implements Listener {
             plugin.messages().send(player, "editor.no-item");
             return;
         }
+        if (ruleManaged(player, item)) {
+            return;
+        }
         ItemStack result = item.clone();
         if (!plugin.items().remove(result)) {
             plugin.messages().send(player, "editor.nothing-to-remove");
@@ -429,6 +435,19 @@ public final class GuiManager implements Listener {
         s.editor.setItem(SLOT_INPUT, result);
         renderEditor(player, s);
         plugin.messages().send(player, "editor.removed");
+    }
+
+    /** 物品由規則管理時擋下儲存與移除（不然下次被碰到會被規則改回去）。 */
+    private boolean ruleManaged(Player player, ItemStack item) {
+        if (!plugin.config().rulesEnabled()) {
+            return false;
+        }
+        String rule = plugin.rules().managingRule(item);
+        if (rule == null) {
+            return false;
+        }
+        plugin.messages().send(player, "editor.rule-managed", "rule", rule);
+        return true;
     }
 
     private void clickPicker(Player player, Session s, int slot) {

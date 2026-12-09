@@ -1,6 +1,6 @@
 # ItemSkin 設定
 # 缺少的項目會在啟動與 /itemskin reload 時自動補上，原本的值會保留。
-config-version: 1
+config-version: 2
 
 # 聊天室訊息前綴
 prefix: "&8[&dItemSkin&8] &r"
@@ -39,7 +39,9 @@ pack:
   # 登入時自動發送
   send-on-join: true
   # 是否強制接受（拒絕會被踢出）
-  required: false
+  #   auto：照 server.properties 的 require-resource-pack（預設）
+  #   true／false：固定強制或不強制
+  required: auto
   # 重新載入後材質包有變動時，自動重新發送給線上玩家（玩家畫面會短暫重新載入材質）
   resend-on-update: true
   # 發送方式（依序選第一個可用的）：
@@ -68,6 +70,45 @@ apply:
   blocked-materials: []
   # 編輯介面「隱藏標籤」預設是否開啟
   tag-default: true
+
+# ───────── 規則自動套用 ─────────
+# 用 /itemskin rule add 以手上的物品為範本建立規則，之後和範本相同的物品被碰到時自動換上規則的外觀。
+# 規則優先：符合規則的物品一律換成規則的外觀（會覆蓋手動套的外觀），編輯介面也不能改這些物品。
+# 規則刪除或範本改變後，原本由規則套上的外觀會在物品被碰到時移除；手動套的外觀不受影響。
+rules:
+  enabled: true
+  # 什麼時候檢查物品
+  apply-on:
+    # 玩家登入：背包與終界箱
+    join: true
+    # 打開箱子、木桶、界伏盒、漏斗、礦車／船的箱子、終界箱：那個容器與自己的背包
+    open-container: true
+    # 撿起物品：下一 tick 檢查背包
+    pickup: true
+    # 切換手持格：新拿起的那一格
+    held: true
+  # 規則數量上限
+  max-rules: 1000
+  # 單一範本物品的資料上限（KB），避免用裝滿東西的界伏盒等物品當範本
+  max-template-kb: 64
+  # 刪除的規則保留幾天（這段時間內被碰到的物品會移除規則套上的外觀），之後清除紀錄
+  removed-keep-days: 90
+  storage:
+    # yaml：plugins/ItemSkin/rules/ 底下一條規則一個檔案，可用子資料夾分類（指令名稱寫成 分類/名稱）
+    # sqlite：plugins/ItemSkin/<sqlite-file>
+    # mysql：下方的 MySQL 設定
+    # 改完後 /itemskin reload 生效（不會自動搬移舊資料）
+    type: yaml
+    sqlite-file: rules.db
+    # SQLite／MySQL 資料表名稱前綴
+    table-prefix: "itemskin_"
+    mysql:
+      host: localhost
+      port: 3306
+      database: minecraft
+      username: root
+      password: ""
+      use-ssl: false
 
 update-checker:
   # 啟動時在後台檢查 GitHub 上的新版本
