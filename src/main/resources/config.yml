@@ -1,6 +1,6 @@
 # ItemSkin 設定
 # 缺少的項目會在啟動與 /itemskin reload 時自動補上，原本的值會保留。
-config-version: 2
+config-version: 3
 
 # 聊天室訊息前綴
 prefix: "&8[&dItemSkin&8] &r"
@@ -59,6 +59,69 @@ pack:
     #   auto：用玩家連線時輸入的位址（網域或 IP）加上上面的 port
     #   使用 BungeeCord／Velocity 等代理，或下載走不同網域時，填完整網址，例如 "http://example.com:52013"
     public-url: "auto"
+
+# ───────── 基岩版（Geyser）─────────
+# 產生基岩版材質包（交給 MCPackHub 合併）與 Geyser 自訂物品對應檔，讓基岩版玩家也看得到外觀。
+# Geyser 只在啟動時讀對應檔：新增或改了外觀，Java 版 /itemskin reload 立即生效，基岩版要下次重開伺服器才會更新。
+# Geyser 的 config 要開 enable-custom-content: true。
+bedrock:
+  enabled: true
+  # 3D 外觀的手持模型：true＝把 Java 模型轉成基岩版 3D 模型（手持是立體的）；false＝只顯示圖示
+  #   背包圖示用外觀資料夾裡的 icon.png；沒有時用模型的 particle 貼圖或第一張貼圖
+  #   只能轉 elements 組成的模型；只寫 parent（引用原版模型）或用到資料夾外貼圖的模型會改成只顯示圖示
+  generate-3d: true
+  # Geyser 的資料夾（相對於 plugins/）；auto＝自動找 Geyser-Spigot／Geyser-Paper
+  geyser-folder: auto
+  # 寫到 <Geyser>/custom_mappings/ 的檔名
+  mappings-file: itemskin.json
+  # 沒有 MCPackHub 時，把基岩版材質包寫到 <Geyser>/packs/itemskin.mcpack（一樣要重開伺服器）
+  geyser-pack-without-mcpackhub: true
+  # Geyser 的對應以「原版物品」為單位：外觀要對應到可能套上的物品才看得到。
+  # 這裡的物品＋規則的範本物品＋套用過外觀的物品（自動記在 bedrock-items.yml）都會對應
+  # 弓、弩、盾牌、三叉戟、釣竿這類有特殊動作的物品，基岩版的自訂物品可能失去原本的動作，不建議加入
+  base-items:
+    - wooden_sword
+    - stone_sword
+    - copper_sword
+    - iron_sword
+    - golden_sword
+    - diamond_sword
+    - netherite_sword
+    - wooden_axe
+    - stone_axe
+    - copper_axe
+    - iron_axe
+    - golden_axe
+    - diamond_axe
+    - netherite_axe
+    - wooden_pickaxe
+    - stone_pickaxe
+    - copper_pickaxe
+    - iron_pickaxe
+    - golden_pickaxe
+    - diamond_pickaxe
+    - netherite_pickaxe
+    - wooden_shovel
+    - stone_shovel
+    - copper_shovel
+    - iron_shovel
+    - golden_shovel
+    - diamond_shovel
+    - netherite_shovel
+    - wooden_hoe
+    - stone_hoe
+    - copper_hoe
+    - iron_hoe
+    - golden_hoe
+    - diamond_hoe
+    - netherite_hoe
+    - mace
+    - stick
+    - paper
+  # 套用外觀時自動記下物品，下次重建材質包時加入對應
+  auto-collect-items: true
+  # 對應數量上限（外觀數 × 物品數），太多會讓基岩版玩家進服變慢
+  max-definitions: 4000
 
 # ───────── 套用規則 ─────────
 apply:

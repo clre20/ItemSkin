@@ -1,5 +1,7 @@
 package clre20.itemSkin.pack;
 
+import clre20.itemSkin.config.PluginConfig;
+
 import clre20.itemSkin.ItemSkin;
 import clre20.itemSkin.skin.SkinLibrary;
 import clre20.itemSkin.util.Text;
@@ -55,6 +57,9 @@ public final class PackService implements Listener {
     private volatile SkinLibrary library = SkinLibrary.EMPTY;
     private volatile String hash;
     private byte[] zip;
+    /** 基岩版材質包（交給 MCPackHub）；沒有時為 null。 */
+    private byte[] bedrockZip;
+    private PackBuilder.BedrockResult lastBedrock;
     private PackHost host;
     /** 有裝 MCPackHub 時交給它合併發送；否則為 null。 */
     private PackHubLink packHub;
@@ -100,7 +105,8 @@ public final class PackService implements Listener {
                 plugin.config().maxPackBytes(),
                 plugin.config().minFormat(),
                 plugin.config().maxFormat(),
-                Text.plain(plugin.messages().get("pack.description")));
+                Text.plain(plugin.messages().get("pack.description")),
+                bedrockSettings());
         builder.execute(() -> {
             PackBuilder.Result result;
             try {
@@ -124,6 +130,105 @@ public final class PackService implements Listener {
         return true;
     }
 
+    /** 最後一次建立的基岩版結果；沒有開啟基岩版時為 null。 */
+    public PackBuilder.BedrockResult lastBedrock() {
+        return lastBedrock;
+    }
+
+    /** 在主執行緒算好基岩版設定：物品清單、Geyser 資料夾與要寫的檔案。 */
+    private PackBuilder.Bedrock bedrockSettings() {
+        PluginConfig c = plugin.config();
+        if (!c.bedrockEnabled()) {
+            return PackBuilder.Bedrock.DISABLED;
+        }
+        java.util.List<String> items = plugin.bedrockItems().snapshot();
+        java.util.Set<String> tools = new java.util.HashSet<>();
+        for (String id : items) {
+            org.bukkit.Material m = org.bukkit.Material.matchMaterial(id);
+            if (m != null && plugin.items().isTool(m)) {
+                tools.add(id);
+            }
+        }
+        java.nio.file.Path geyser = geyserFolder();
+        java.nio.file.Path mappings = null;
+        java.nio.file.Path pack = null;
+        if (geyser != null) {
+            mappings = geyser.resolve("custom_mappings").resolve(c.bedrockMappingsFileName());
+            boolean hub = c.useMcPackHub() && Bukkit.getPluginManager().isPluginEnabled("MCPackHub");
+            if (!hub && c.bedrockGeyserPackWithoutHub()) {
+                pack = geyser.resolve("packs").resolve("itemskin.mcpack");
+            }
+            warnCustomContent(geyser);
+        } else {
+            plugin.getLogger().warning(plugin.messages().console("bedrock-geyser-missing"));
+        }
+        return new PackBuilder.Bedrock(true, c.bedrockGenerate3d(), items, java.util.Set.copyOf(tools),
+                c.handheldForTools(), c.bedrockMaxItems(), mappings, pack);
+    }
+
+    /** Geyser 的資料夾：config 有指定就用指定的（必須在 plugins 底下），否則找 Geyser-Spigot／Geyser-Paper。 */
+    private java.nio.file.Path geyserFolder() {
+        java.nio.file.Path pluginsDir = plugin.getDataFolder().toPath().toAbsolutePath().normalize().getParent();
+        String configured = plugin.config().bedrockGeyserFolder();
+        if (!configured.isEmpty() && !configured.equalsIgnoreCase("auto")) {
+            java.nio.file.Path p = pluginsDir.resolve(configured).normalize();
+            if (!p.startsWith(pluginsDir) || p.equals(pluginsDir)) {
+                plugin.getLogger().warning(plugin.messages().console("bedrock-folder-invalid", "path", configured));
+                return null;
+            }
+            return p;
+        }
+        for (String name : new String[]{"Geyser-Spigot", "Geyser-Paper", "Geyser-Bukkit"}) {
+            org.bukkit.plugin.Plugin g = Bukkit.getPluginManager().getPlugin(name);
+            if (g != null) {
+                return g.getDataFolder().toPath().toAbsolutePath().normalize();
+            }
+        }
+        return null;
+    }
+
+    private boolean customContentWarned;
+
+    /** Geyser 的 enable-custom-content 關閉時，自訂物品不會生效。 */
+    private void warnCustomContent(java.nio.file.Path geyser) {
+        if (customContentWarned) {
+            return;
+        }
+        java.nio.file.Path cfg = geyser.resolve("config.yml");
+        try {
+            if (java.nio.file.Files.isRegularFile(cfg) && java.nio.file.Files.size(cfg) < 1024 * 1024) {
+                String text = java.nio.file.Files.readString(cfg);
+                if (java.util.regex.Pattern.compile("(?m)^\\s*enable-custom-content:\\s*false").matcher(text).find()) {
+                    plugin.getLogger().warning(plugin.messages().console("bedrock-custom-content-off"));
+                    customContentWarned = true;
+                }
+            }
+        } catch (java.io.IOException | RuntimeException ignored) {
+            // 讀不到就不提醒
+        }
+    }
+
+    private void logBedrock(PackBuilder.BedrockResult b) {
+        if (b == null) {
+            return;
+        }
+        for (BedrockPack.Note n : b.notes()) {
+            plugin.getLogger().warning(plugin.messages().console("bedrock-note", "skin", n.skin(),
+                    "reason", plugin.messages().console(n.key(), n.vars())));
+        }
+        if (b.writeError() != null) {
+            plugin.getLogger().warning(plugin.messages().console("bedrock-write-failed", "error", b.writeError()));
+        }
+        if (b.truncated()) {
+            plugin.getLogger().warning(plugin.messages().console("bedrock-too-many", "max", plugin.config().bedrockMaxItems()));
+        }
+        plugin.getLogger().info(plugin.messages().console("bedrock-built", "items", b.items(), "definitions", b.definitions(),
+                "size", b.mcpack() == null ? "-" : PackBuilder.size(b.mcpack().length)));
+        if (b.mappingsChanged() || b.packChanged()) {
+            plugin.getLogger().warning(plugin.messages().console("bedrock-restart"));
+        }
+    }
+
     private void apply(PackBuilder.Result r) {
         for (PackBuilder.Skip skip : r.skipped()) {
             String reason = plugin.messages().console(skip.reasonKey(), skip.vars());
@@ -138,6 +243,8 @@ public final class PackService implements Listener {
         }
         zip = r.zip();
         hash = r.sha1();
+        lastBedrock = r.bedrock();
+        bedrockZip = r.bedrock() == null ? null : r.bedrock().mcpack();
         plugin.getLogger().info(plugin.messages().console("loaded",
                 "skins", library.size(),
                 "count2d", library.count(clre20.itemSkin.skin.SkinType.TWO_D),
@@ -145,6 +252,7 @@ public final class PackService implements Listener {
                 "skipped", r.skipped().size(),
                 "size", PackBuilder.size(zip.length),
                 "hash", hash));
+        logBedrock(r.bedrock());
         publish();
         if (packHub == null && oldHash != null && !oldHash.equals(hash) && plugin.config().resendOnUpdate()) {
             for (Player p : Bukkit.getOnlinePlayers()) {
@@ -180,7 +288,7 @@ public final class PackService implements Listener {
                 packHub = link;
                 closeHost();
                 if (zip != null) {
-                    link.submit(zip);
+                    link.submit(zip, bedrockZip);
                 } else {
                     link.expect();
                 }
@@ -226,7 +334,7 @@ public final class PackService implements Listener {
         }
         PackHubLink link = packHub;
         if (link != null) {
-            link.submit(zip);
+            link.submit(zip, bedrockZip);
             return;
         }
         if (host == null) {

@@ -135,6 +135,46 @@ public final class PluginConfig {
         return yaml.getBoolean("pack.resend-on-update", true);
     }
 
+    // ───── 基岩版 ─────
+
+    public boolean bedrockEnabled() {
+        return yaml.getBoolean("bedrock.enabled", true);
+    }
+
+    public boolean bedrockGenerate3d() {
+        return yaml.getBoolean("bedrock.generate-3d", true);
+    }
+
+    public String bedrockGeyserFolder() {
+        String s = yaml.getString("bedrock.geyser-folder", "auto");
+        return s == null ? "auto" : s.trim();
+    }
+
+    /** 對應檔檔名（只能是 .json，不能含路徑）。 */
+    public String bedrockMappingsFileName() {
+        String s = yaml.getString("bedrock.mappings-file", "itemskin.json");
+        if (s == null || !s.matches("[A-Za-z0-9_.-]{1,64}\\.json") || s.startsWith(".")) {
+            return "itemskin.json";
+        }
+        return s;
+    }
+
+    public boolean bedrockGeyserPackWithoutHub() {
+        return yaml.getBoolean("bedrock.geyser-pack-without-mcpackhub", true);
+    }
+
+    public java.util.List<String> bedrockBaseItems() {
+        return yaml.getStringList("bedrock.base-items");
+    }
+
+    public boolean bedrockAutoCollect() {
+        return yaml.getBoolean("bedrock.auto-collect-items", true);
+    }
+
+    public int bedrockMaxItems() {
+        return clamp(yaml.getInt("bedrock.max-definitions", 4000), 1, 50000);
+    }
+
     public boolean useMcPackHub() {
         return yaml.getBoolean("pack.use-mcpackhub", true);
     }

@@ -23,6 +23,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
@@ -47,7 +48,31 @@ public final class PackBuilder {
     /** 建立材質包需要的設定（在主執行緒先讀好）。 */
     public record Settings(Path skinsDir, int maxTextureBytes, int maxTextureSize, int maxModelBytes,
                            int maxTexturesPerModel, int maxSkins, long maxPackBytes,
-                           int minFormat, int maxFormat, String description) {
+                           int minFormat, int maxFormat, String description, Bedrock bedrock) {
+    }
+
+    /**
+     * 基岩版設定（在主執行緒先算好）。
+     *
+     * @param items        要對應的原版物品 id（小寫）
+     * @param tools        手持工具類物品 id
+     * @param mappingsFile Geyser 對應檔；null＝不寫
+     * @param geyserPack   沒有 MCPackHub 時寫進 Geyser packs 的 .mcpack；null＝不寫
+     */
+    public record Bedrock(boolean enabled, boolean generate3d, List<String> items, Set<String> tools,
+                          boolean handheldForTools, int maxItems, Path mappingsFile, Path geyserPack) {
+        public static final Bedrock DISABLED = new Bedrock(false, false, List.of(), Set.of(), false, 0, null, null);
+    }
+
+    /**
+     * 基岩版結果。
+     *
+     * @param mcpack          基岩版材質包；null＝沒有產生
+     * @param mappingsChanged 對應檔內容有變（要重開伺服器 Geyser 才會讀到）
+     * @param writeError      寫檔失敗的原因；null＝成功
+     */
+    public record BedrockResult(byte[] mcpack, List<BedrockPack.Note> notes, int items, int definitions,
+                                boolean truncated, boolean mappingsChanged, boolean packChanged, String writeError) {
     }
 
     /** 略過某個外觀的原因：reasonKey 是 messages.yml console.reason-* 的鍵，vars 為變數。 */
@@ -56,13 +81,18 @@ public final class PackBuilder {
 
     /** 結果。error 不為 null 時代表整個材質包無法使用（zip 為 null）。 */
     public record Result(SkinLibrary library, byte[] zip, String sha1, List<Skip> skipped,
-                         String errorKey, Object[] errorVars) {
+                         String errorKey, Object[] errorVars, BedrockResult bedrock) {
+        public Result(SkinLibrary library, byte[] zip, String sha1, List<Skip> skipped, String errorKey, Object[] errorVars) {
+            this(library, zip, sha1, skipped, errorKey, errorVars, null);
+        }
     }
 
     private final Settings s;
     private final List<Skip> skipped = new ArrayList<>();
     private final TreeMap<String, byte[]> files = new TreeMap<>();
     private final List<Skin> skins = new ArrayList<>();
+    private final List<BedrockPack.Source2d> bedrock2d = new ArrayList<>();
+    private final List<BedrockPack.Source3d> bedrock3d = new ArrayList<>();
     private long totalRead;
 
     private PackBuilder(Settings settings) {
@@ -95,7 +125,54 @@ public final class PackBuilder {
             return new Result(library, null, null, skipped, "pack-too-large",
                     new Object[]{"size", size(zip.length), "max", size(s.maxPackBytes())});
         }
-        return new Result(library, zip, sha1(zip), skipped, null, null);
+        return new Result(library, zip, sha1(zip), skipped, null, null, bedrock());
+    }
+
+    // ───────── 基岩版 ─────────
+
+    private BedrockResult bedrock() {
+        Bedrock b = s.bedrock();
+        if (b == null || !b.enabled()) {
+            return null;
+        }
+        BedrockPack.Result pack;
+        try {
+            pack = BedrockPack.build(bedrock2d, bedrock3d, b.generate3d(), b.items(), s.description());
+        } catch (IOException | RuntimeException e) {
+            return new BedrockResult(null, List.of(), b.items().size(), 0, false, false, false, shortError(e));
+        }
+        BedrockMappings.Result mappings = BedrockMappings.build(pack.skins(), b.items(), b.tools(),
+                b.handheldForTools(), b.maxItems());
+        boolean mappingsChanged = false;
+        boolean packChanged = false;
+        String error = null;
+        try {
+            if (b.mappingsFile() != null) {
+                mappingsChanged = writeIfChanged(b.mappingsFile(), mappings.json());
+            }
+            if (b.geyserPack() != null) {
+                packChanged = writeIfChanged(b.geyserPack(), pack.mcpack());
+            }
+        } catch (IOException | RuntimeException e) {
+            error = shortError(e);
+        }
+        return new BedrockResult(pack.mcpack(), pack.notes(), b.items().size(), mappings.total(), mappings.truncated(),
+                mappingsChanged, packChanged, error);
+    }
+
+    /** 內容不同才寫入（先寫暫存檔再取代）；回傳是否有寫入。不跟隨捷徑。 */
+    private static boolean writeIfChanged(Path file, byte[] data) throws IOException {
+        if (Files.isSymbolicLink(file)) {
+            throw new IOException(file.getFileName() + " is a symbolic link");
+        }
+        if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) && java.util.Arrays.equals(Files.readAllBytes(file), data)) {
+            return false;
+        }
+        Files.createDirectories(file.getParent());
+        Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
+        Files.write(tmp, data);
+        Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        return true;
     }
 
     // ───────── 2D ─────────
@@ -143,6 +220,7 @@ public final class PackBuilder {
             files.put("assets/itemskin/items/2d/" + name + ".json", itemDefinition("item/2d/" + name));
             files.put("assets/itemskin/items/2d_handheld/" + name + ".json", itemDefinition("item/2d_handheld/" + name));
             skins.add(new Skin(SkinType.TWO_D, name));
+            bedrock2d.add(new BedrockPack.Source2d(name, png, mcmeta != null));
         }
     }
 
@@ -256,12 +334,15 @@ public final class PackBuilder {
         model.remove("credit");
 
         Map<String, byte[]> texFiles = new HashMap<>();
+        Map<String, byte[]> texByName = new java.util.LinkedHashMap<>();
+        Map<String, Boolean> animated = new HashMap<>();
         for (Map.Entry<String, Path> t : pngs.entrySet()) {
             byte[] png = readPng(id, t.getValue());
             if (png == null) {
                 return;
             }
             texFiles.put("assets/itemskin/textures/item/3d/" + name + "/" + t.getKey() + ".png", png);
+            texByName.put(t.getKey(), png);
             Path metaPath = t.getValue().resolveSibling(t.getValue().getFileName() + ".mcmeta");
             if (Files.isRegularFile(metaPath, LinkOption.NOFOLLOW_LINKS)) {
                 byte[] meta = readJson(id, metaPath);
@@ -269,12 +350,14 @@ public final class PackBuilder {
                     return;
                 }
                 texFiles.put("assets/itemskin/textures/item/3d/" + name + "/" + t.getKey() + ".png.mcmeta", meta);
+                animated.put(t.getKey(), true);
             }
         }
         files.putAll(texFiles);
         files.put("assets/itemskin/models/item/3d/" + name + ".json", GSON.toJson(model).getBytes(StandardCharsets.UTF_8));
         files.put("assets/itemskin/items/3d/" + name + ".json", itemDefinition("item/3d/" + name));
         skins.add(new Skin(SkinType.THREE_D, name));
+        bedrock3d.add(new BedrockPack.Source3d(name, model.deepCopy(), texByName, animated));
     }
 
     private static Path pickModel(String name, List<Path> jsons) {

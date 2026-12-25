@@ -10,8 +10,8 @@ interface PackHubLink {
     /** 開機時告訴 MCPackHub 要等這個插件的材質包。 */
     void expect();
 
-    /** 提交材質包（ItemSkin 只有 Java 版）。 */
-    void submit(byte[] java);
+    /** 提交材質包；沒有基岩版時 bedrock 給 null。 */
+    void submit(byte[] java, byte[] bedrock);
 
     /** 移除提交的材質包。 */
     void withdraw();

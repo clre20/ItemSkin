@@ -19,6 +19,7 @@ public final class ItemSkin extends JavaPlugin {
     private Messages messages;
     private SkinItems items;
     private PackService packs;
+    private clre20.itemSkin.pack.BedrockItems bedrockItems;
     private GuiManager gui;
     private RuleService rules;
     private UpdateChecker updates;
@@ -32,6 +33,7 @@ public final class ItemSkin extends JavaPlugin {
 
         items = new SkinItems(this);
         packs = new PackService(this);
+        bedrockItems = new clre20.itemSkin.pack.BedrockItems(this);
         gui = new GuiManager(this);
         rules = new RuleService(this);
         updates = new UpdateChecker(getPluginMeta().getVersion());
@@ -51,7 +53,13 @@ public final class ItemSkin extends JavaPlugin {
 
         packs.connectHost();
         packs.rebuild(null);
-        rules.reload(null);
+        rules.reload(count -> {
+            // 規則的範本物品加入基岩版對應（新物品會排程重建）
+            for (var r : rules.activeRules()) {
+                org.bukkit.Material m = org.bukkit.Material.matchMaterial(r.material());
+                bedrockItems.note(m);
+            }
+        });
         if (getServer().getPluginManager().isPluginEnabled("HttpHub") && clre20.httpHub.api.HttpHubAPI.isAvailable()) {
             if (config().updateCheckOnStartup()) clre20.httpHub.api.HttpHubAPI.registerUpdateCheck(this, clre20.itemSkin.update.UpdateChecker.REPO, getPluginMeta().getVersion(), "itemskin.version", null);
         } else {
@@ -102,6 +110,10 @@ public final class ItemSkin extends JavaPlugin {
 
     public PackService packs() {
         return packs;
+    }
+
+    public clre20.itemSkin.pack.BedrockItems bedrockItems() {
+        return bedrockItems;
     }
 
     public GuiManager gui() {

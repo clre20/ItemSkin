@@ -29,8 +29,8 @@ final class PackHubBridge implements PackHubLink {
     }
 
     @Override
-    public void submit(byte[] java) {
-        hub.submit(plugin, java, null);
+    public void submit(byte[] java, byte[] bedrock) {
+        hub.submit(plugin, java, bedrock);
     }
 
     @Override

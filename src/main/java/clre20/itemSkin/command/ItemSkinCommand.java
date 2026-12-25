@@ -177,6 +177,17 @@ public final class ItemSkinCommand implements TabExecutor {
                     "count3d", r.library().count(SkinType.THREE_D),
                     "skipped", r.skipped().size(),
                     "size", r.zip() == null ? "-" : PackBuilder.size(r.zip().length));
+            PackBuilder.BedrockResult b = r.bedrock();
+            if (b != null) {
+                plugin.messages().send(sender, "command.bedrock-reloaded", "definitions", b.definitions(),
+                        "size", b.mcpack() == null ? "-" : PackBuilder.size(b.mcpack().length));
+                if (!b.notes().isEmpty()) {
+                    plugin.messages().send(sender, "command.bedrock-warnings", "count", b.notes().size());
+                }
+                if (b.mappingsChanged() || b.packChanged()) {
+                    plugin.messages().send(sender, "command.bedrock-restart");
+                }
+            }
         });
     }
 

@@ -59,6 +59,9 @@ public final class SkinItems {
             return;
         }
         boolean handheld = handheldForTools && tools.contains(item.getType());
+        if (plugin instanceof clre20.itemSkin.ItemSkin is && is.bedrockItems() != null) {
+            is.bedrockItems().note(item.getType());
+        }
         meta.setItemModel(new NamespacedKey(plugin, skin.modelPath(handheld)));
         PersistentDataContainer pdc = meta.getPersistentDataContainer();
         if (tag) {

@@ -35,6 +35,10 @@ ItemSkin 是 Paper 26.1 以上的物品外觀插件。把物品放進箱子介�
   * 讀檔、產生材質包都在背景單一執行緒進行，只在啟動與重新載入時讀取磁碟
   * 檔名、檔案大小、圖片尺寸、外觀數量、材質包大小都有上限
   * 預設不覆蓋其他插件設定的物品外觀，可設定禁止套用的物品
+- **基岩版（Geyser）**：
+  * 自動產生基岩版材質包（交給 MCPackHub 合併）與 Geyser 自訂物品對應檔 `custom_mappings/itemskin.json`
+  * 2D 外觀用同一張圖當圖示；3D 外觀背包顯示 `icon.png`，手持時把 Java 模型轉成基岩版 3D 模型
+  * Geyser 只在啟動時讀對應檔：新增或修改外觀後，基岩版要下次重開伺服器才會更新
 - **設定與訊息**：
   * 所有文字都在 `messages.yml`，支援 & 顏色碼與 `&#RRGGBB`
   * `config.yml`、`messages.yml` 啟動與重載時自動補齊缺少的項目
@@ -44,7 +48,8 @@ ItemSkin 是 Paper 26.1 以上的物品外觀插件。把物品放進箱子介�
 - Paper 26.1 以上（Java 25）
 - 選用：[MCPackHub](https://github.com/clre20/MCPackHub) 或 [HttpHub](https://github.com/clre20/HttpHub)（沒有時插件自己開 HTTP 伺服器，預設端口 52013）
 - 選用：MythicMobs（使用 `mythic` 比對模式時）
-- 玩家用戶端 1.21.4 以上才看得到外觀；透過 ViaVersion 連線的舊版用戶端與基岩版（Geyser）玩家會看到原版物品
+- 玩家用戶端 1.21.4 以上才看得到外觀；透過 ViaVersion 連線的舊版用戶端會看到原版物品
+- 基岩版：支援 custom item API v2 的 Geyser（已用 2.12 的格式撰寫），config 要開 `enable-custom-content: true`
 
 ## 指令與權限
 
@@ -83,6 +88,12 @@ ItemSkin 是 Paper 26.1 以上的物品外觀插件。把物品放進箱子介�
 1. 在 Blockbench 以「Java 物品模型」匯出，得到 `.json` 與貼圖 `.png`
 2. 建立資料夾 `plugins/ItemSkin/skins/3d/magic_staff/`，把 `.json` 與 `.png` 放進去（`.json` 建議命名為 `model.json`）
 3. 輸入 `/itemskin reload`
+
+### 基岩版注意事項
+- 3D 外觀資料夾可以放一張 `icon.png` 當基岩版背包圖示；沒有時用模型的 particle 貼圖或第一張貼圖。
+- 只能轉 `elements` 組成的模型；只寫 `parent`（引用原版模型）或用到資料夾外貼圖（例如原版貼圖）的模型，基岩版手持時只顯示圖示。
+- Geyser 的對應以原版物品為單位：`bedrock.base-items` 列出的物品、規則的範本物品、套用過外觀的物品（記在 `bedrock-items.yml`）都會對應。
+- 弓、弩、盾牌、三叉戟、釣竿這類有特殊動作的物品，基岩版的自訂物品可能失去原本的動作，預設不對應。
 
 ### 3. 替物品換外觀
 1. 輸入 `/itemskin` 開啟介面
@@ -123,6 +134,11 @@ ItemSkin 是 Paper 26.1 以上的物品外觀插件。把物品放進箱子介�
 | `rules.max-rules`、`rules.max-template-kb` | 規則數量與範本大小上限 |
 | `rules.removed-keep-days` | 刪除的規則保留幾天（期間內移除規則套上的外觀） |
 | `rules.storage.*` | 規則存放方式：yaml、sqlite、mysql |
+| `bedrock.enabled`、`bedrock.generate-3d` | 基岩版開關；3D 外觀是否轉成基岩版 3D 模型 |
+| `bedrock.geyser-folder`、`bedrock.mappings-file` | Geyser 資料夾（auto 自動找）與對應檔檔名 |
+| `bedrock.geyser-pack-without-mcpackhub` | 沒有 MCPackHub 時把基岩版材質包寫進 Geyser 的 packs |
+| `bedrock.base-items`、`bedrock.auto-collect-items` | 要對應的原版物品；自動記錄套用過外觀的物品 |
+| `bedrock.max-definitions` | 對應數量上限（外觀數 × 物品數） |
 | `update-checker.check-on-startup`、`update-checker.notify-on-join` | 版本檢查 |
 
 所有訊息都在 `messages.yml`，變數格式為 `{名稱}`。
@@ -173,6 +189,10 @@ ItemSkin is an item skin plugin for Paper 26.1+. Put an item into the chest GUI,
   * Reading files and building the pack run on one background thread; the disk is only read on start and reload
   * Limits on file names, file sizes, image sizes, skin count and pack size
   * Item models set by other plugins are not overwritten by default; blocked items can be configured
+- **Bedrock (Geyser)**:
+  * Builds a Bedrock pack (handed to MCPackHub) and a Geyser custom item mappings file `custom_mappings/itemskin.json`
+  * 2D skins use the same image as the icon; 3D skins show `icon.png` in the inventory and a converted 3D model when held
+  * Geyser reads mappings only at startup: after adding or changing skins, Bedrock players see them after the next server restart
 - **Config & messages**:
   * All text is in `messages.yml`, with `&` color codes and `&#RRGGBB`
   * `config.yml` and `messages.yml` fill in missing keys on start and reload
@@ -182,7 +202,8 @@ ItemSkin is an item skin plugin for Paper 26.1+. Put an item into the chest GUI,
 - Paper 26.1+ (Java 25)
 - Optional: [MCPackHub](https://github.com/clre20/MCPackHub) or [HttpHub](https://github.com/clre20/HttpHub) (otherwise the plugin runs its own HTTP server, default port 52013)
 - Optional: MythicMobs (for the `mythic` match mode)
-- Clients need 1.21.4+ to see skins; older clients via ViaVersion and Bedrock (Geyser) players see the vanilla item
+- Clients need 1.21.4+ to see skins; older clients via ViaVersion see the vanilla item
+- Bedrock: a Geyser build with custom item API v2 (written against 2.12), with `enable-custom-content: true` in its config
 
 ## Commands & Permissions
 
@@ -221,6 +242,12 @@ Main command: `/itemskin`, alias `/items`.
 1. Export a "Java item model" from Blockbench to get the `.json` and `.png` textures
 2. Create `plugins/ItemSkin/skins/3d/magic_staff/` and put the `.json` and `.png` files inside (naming the `.json` `model.json` is recommended)
 3. Run `/itemskin reload`
+
+### Bedrock notes
+- A 3D skin folder can contain an `icon.png` used as the Bedrock inventory icon; otherwise the model's particle texture or first texture is used.
+- Only models built from `elements` are converted; models that only set a `parent` (a vanilla model) or use textures outside the skin folder show just the icon when held on Bedrock.
+- Geyser maps per vanilla item: items in `bedrock.base-items`, rule template items and items that ever got a skin (stored in `bedrock-items.yml`) are mapped.
+- Bows, crossbows, shields, tridents and fishing rods may lose their special actions as Bedrock custom items, so they are not mapped by default.
 
 ### 3. Skin an item
 1. Run `/itemskin` to open the GUI
@@ -261,6 +288,11 @@ Main `config.yml` options:
 | `rules.max-rules`, `rules.max-template-kb` | Rule count and template size limits |
 | `rules.removed-keep-days` | Days a removed rule is kept (skins it applied are removed during this time) |
 | `rules.storage.*` | Rule storage: yaml, sqlite, mysql |
+| `bedrock.enabled`, `bedrock.generate-3d` | Bedrock switch; convert 3D skins into Bedrock 3D models |
+| `bedrock.geyser-folder`, `bedrock.mappings-file` | Geyser folder (auto-detected) and mappings file name |
+| `bedrock.geyser-pack-without-mcpackhub` | Without MCPackHub, write the Bedrock pack into Geyser's packs folder |
+| `bedrock.base-items`, `bedrock.auto-collect-items` | Vanilla items to map; record items that got a skin |
+| `bedrock.max-definitions` | Mapping limit (skins × items) |
 | `update-checker.check-on-startup`, `update-checker.notify-on-join` | Update checks |
 
 All messages are in `messages.yml`; variables use `{name}`.

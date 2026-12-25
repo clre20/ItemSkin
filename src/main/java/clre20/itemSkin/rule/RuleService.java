@@ -354,6 +354,7 @@ public final class RuleService implements Listener {
         }
         Rule rule = new Rule(name, folder, mode, skinId, held.getType().name(), template, mythicType, 0L);
         put(rule, saved);
+        plugin.bedrockItems().note(held.getType());
         return existing == null || existing.removed() ? AddResult.CREATED : AddResult.UPDATED;
     }
 
