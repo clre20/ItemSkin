@@ -85,9 +85,10 @@ final class YamlRuleStorage implements RuleStorage {
                     continue;
                 }
             } else {
-                mythic = y.getString("mythic-type");
+                String key = mode == RuleMode.SLIMEFUN ? "slimefun-id" : "mythic-type";
+                mythic = y.getString(key);
                 if (mythic == null || mythic.isBlank()) {
-                    warn.accept(root.relativize(p) + "：缺少 mythic-type，略過");
+                    warn.accept(root.relativize(p) + "：缺少 " + key + "，略過");
                     continue;
                 }
             }
@@ -111,8 +112,8 @@ final class YamlRuleStorage implements RuleStorage {
         if (rule.template() != null) {
             y.set("template", Base64.getEncoder().encodeToString(rule.template()));
         }
-        if (rule.mythicType() != null) {
-            y.set("mythic-type", rule.mythicType());
+        if (rule.externalId() != null) {
+            y.set(rule.mode() == RuleMode.SLIMEFUN ? "slimefun-id" : "mythic-type", rule.externalId());
         }
         if (rule.removedAt() > 0) {
             y.set("removed-at", rule.removedAt());

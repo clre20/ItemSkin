@@ -18,7 +18,8 @@ ItemSkin 是 Paper 26.1 以上的物品外觀插件。把物品放進箱子介�
 - **規則自動套用（已發出的物品一起換）**：
   * 手拿物品輸入 `/itemskin rule add <名稱> <外觀>`，這個物品就成為範本
   * 和範本相同的物品（不比耐久、修復成本、數量）在玩家登入、打開容器、撿起、切換手持時自動換上外觀
-  * 也能用 MythicMobs 物品 ID 比對（`mythic` 模式）
+  * 也能用 MythicMobs 物品 ID 比對（`mythic` 模式），或黏液科技物品 ID 比對（`slimefun` 模式）
+  * 黏液科技自動規則：外觀檔名用 `sf.<物品ID>`（例如 `skins/2d/sf.copper_dust.png`），就自動套到那個黏液科技物品，幾百個物品不用一條條建規則
   * 規則優先：符合規則的物品一律使用規則的外觀；改規則的外觀，已套用的物品跟著換；刪除規則，規則套上的外觀會被移除
   * 規則可用 yaml（資料夾分類）、SQLite 或 MySQL 存放
 - **材質包自動發送**：
@@ -47,7 +48,7 @@ ItemSkin 是 Paper 26.1 以上的物品外觀插件。把物品放進箱子介�
 
 - Paper 26.1 以上（Java 25）
 - 選用：[MCPackHub](https://github.com/clre20/MCPackHub) 或 [HttpHub](https://github.com/clre20/HttpHub)（沒有時插件自己開 HTTP 伺服器，預設端口 52013）
-- 選用：MythicMobs（使用 `mythic` 比對模式時）
+- 選用：MythicMobs（使用 `mythic` 比對模式時）、Slimefun（使用 `slimefun` 比對模式或自動規則時）
 - 玩家用戶端 1.21.4 以上才看得到外觀；透過 ViaVersion 連線的舊版用戶端會看到原版物品
 - 基岩版：支援 custom item API v2 的 Geyser（已用 2.12 的格式撰寫），config 要開 `enable-custom-content: true`
 
@@ -62,7 +63,7 @@ ItemSkin 是 Paper 26.1 以上的物品外觀插件。把物品放進箱子介�
 | `/itemskin open` | 開啟外觀編輯介面 | 玩家 | `itemskin.use` | OP |
 | `/itemskin check` | 查詢手上物品的外觀與材質包狀態 | 玩家 | `itemskin.check` | 所有人 |
 | `/itemskin pack` | 重新接收材質包（冷卻 5 秒） | 玩家 | `itemskin.pack` | 所有人 |
-| `/itemskin rule add <[分類/]名稱> <外觀> [template\|mythic]` | 以手上的物品建立或覆寫規則 | 玩家 | `itemskin.rule` | OP |
+| `/itemskin rule add <[分類/]名稱> <外觀> [template\|mythic\|slimefun\|slimefun:<ID>]` | 以手上的物品建立或覆寫規則；`slimefun:<ID>` 不用拿物品（後台也能用） | 玩家／後台 | `itemskin.rule` | OP |
 | `/itemskin rule skin <名稱> <外觀>` | 只改規則的外觀 | 遊戲內／後台 | `itemskin.rule` | OP |
 | `/itemskin rule remove <名稱>` | 刪除規則（規則套上的外觀會被移除） | 遊戲內／後台 | `itemskin.rule` | OP |
 | `/itemskin rule list [頁]` | 列出規則 | 遊戲內／後台 | `itemskin.rule` | OP |
@@ -112,6 +113,14 @@ ItemSkin 是 Paper 26.1 以上的物品外觀插件。把物品放進箱子介�
 
 > 由規則管理的物品不能在編輯介面裡修改外觀，請改規則。
 
+### 5. 黏液科技物品換外觀
+- 單一物品：`/itemskin rule add sf/copper_dust 2d/my_dust slimefun:COPPER_DUST`（或手拿黏液科技物品用 `slimefun`）
+- 大量物品：`config.yml` 設 `slimefun.auto-rules: true`，把外觀命名成 `sf.<物品ID小寫>`，例如 `skins/2d/sf.copper_dust.png`、`skins/3d/sf.electric_motor/`，`/itemskin reload` 後自動套用
+  * 同一個物品有手動規則時以手動規則為準；伺服器啟動完成後會再檢查一次，附加插件較晚註冊的物品也會對到
+  * 比對看物品的黏液科技 ID（PDC `slimefun:slimefun_item`），黏液科技自己判斷物品、配方也是看這個 ID，所以換了外觀照樣能合成、放進機器
+  * 基岩版：`sf.` 開頭的外觀只對應那個黏液科技物品實際的原版物品，不和 `bedrock.base-items` 交叉組合，幾百個外觀也不會讓對應爆量
+  * 外觀數量上限是 `skins.max-skins`（預設 500），黏液科技物品很多時記得調高
+
 ## 設定檔
 
 `config.yml` 主要項目：
@@ -139,6 +148,7 @@ ItemSkin 是 Paper 26.1 以上的物品外觀插件。把物品放進箱子介�
 | `bedrock.geyser-pack-without-mcpackhub` | 沒有 MCPackHub 時把基岩版材質包寫進 Geyser 的 packs |
 | `bedrock.base-items`、`bedrock.auto-collect-items` | 要對應的原版物品；自動記錄套用過外觀的物品 |
 | `bedrock.max-definitions` | 對應數量上限（外觀數 × 物品數） |
+| `slimefun.auto-rules`、`slimefun.skin-prefix` | 黏液科技自動規則開關（預設關閉）與外觀檔名前綴（預設 `sf.`） |
 | `update-checker.check-on-startup`、`update-checker.notify-on-join` | 版本檢查 |
 
 所有訊息都在 `messages.yml`，變數格式為 `{名稱}`。
@@ -172,7 +182,8 @@ ItemSkin is an item skin plugin for Paper 26.1+. Put an item into the chest GUI,
 - **Rules (update items already handed out)**:
   * Hold an item and run `/itemskin rule add <name> <skin>`; the item becomes the template
   * Items identical to the template (ignoring durability, repair cost and amount) get the skin when players join, open a container, pick items up or switch hotbar slots
-  * MythicMobs item ID matching is also available (`mythic` mode)
+  * MythicMobs item ID matching (`mythic` mode) and Slimefun item ID matching (`slimefun` mode) are also available
+  * Slimefun auto rules: name a skin `sf.<item id>` (for example `skins/2d/sf.copper_dust.png`) and it is applied to that Slimefun item automatically, no rule needed per item
   * Rules win: matching items always use the rule's skin; changing a rule's skin updates items already skinned; removing a rule removes the skins it applied
   * Rules are stored in yaml (with folders), SQLite or MySQL
 - **Automatic pack delivery**:
@@ -201,7 +212,7 @@ ItemSkin is an item skin plugin for Paper 26.1+. Put an item into the chest GUI,
 
 - Paper 26.1+ (Java 25)
 - Optional: [MCPackHub](https://github.com/clre20/MCPackHub) or [HttpHub](https://github.com/clre20/HttpHub) (otherwise the plugin runs its own HTTP server, default port 52013)
-- Optional: MythicMobs (for the `mythic` match mode)
+- Optional: MythicMobs (for the `mythic` match mode), Slimefun (for the `slimefun` match mode or auto rules)
 - Clients need 1.21.4+ to see skins; older clients via ViaVersion see the vanilla item
 - Bedrock: a Geyser build with custom item API v2 (written against 2.12), with `enable-custom-content: true` in its config
 
@@ -216,7 +227,7 @@ Main command: `/itemskin`, alias `/items`.
 | `/itemskin open` | Open the skin editor | Player | `itemskin.use` | OP |
 | `/itemskin check` | Show the held item's skin and your pack status | Player | `itemskin.check` | Everyone |
 | `/itemskin pack` | Re-download the resource pack (5 s cooldown) | Player | `itemskin.pack` | Everyone |
-| `/itemskin rule add <[folder/]name> <skin> [template\|mythic]` | Create or overwrite a rule from the held item | Player | `itemskin.rule` | OP |
+| `/itemskin rule add <[folder/]name> <skin> [template\|mythic\|slimefun\|slimefun:<ID>]` | Create or overwrite a rule from the held item; `slimefun:<ID>` needs no held item (works from the console) | Player / Console | `itemskin.rule` | OP |
 | `/itemskin rule skin <name> <skin>` | Change only the rule's skin | Player / Console | `itemskin.rule` | OP |
 | `/itemskin rule remove <name>` | Remove a rule (skins it applied are removed) | Player / Console | `itemskin.rule` | OP |
 | `/itemskin rule list [page]` | List rules | Player / Console | `itemskin.rule` | OP |
@@ -266,6 +277,14 @@ Main command: `/itemskin`, alias `/items`.
 
 > Items managed by a rule can't be changed in the editor GUI; change the rule instead.
 
+### 5. Skin Slimefun items
+- One item: `/itemskin rule add sf/copper_dust 2d/my_dust slimefun:COPPER_DUST` (or hold a Slimefun item and use `slimefun`)
+- Many items: set `slimefun.auto-rules: true` in `config.yml` and name skins `sf.<lowercase item id>`, for example `skins/2d/sf.copper_dust.png` or `skins/3d/sf.electric_motor/`, then `/itemskin reload`
+  * A manual rule for the same item wins; the server checks again after startup so items registered late by addons are matched too
+  * Matching uses the item's Slimefun ID (PDC `slimefun:slimefun_item`), which is also what Slimefun uses for items and recipes, so skinned items still craft and go into machines
+  * Bedrock: `sf.` skins are only mapped to the Slimefun item's actual vanilla item instead of every `bedrock.base-items` entry, so hundreds of skins don't blow up the mappings
+  * The skin limit is `skins.max-skins` (500 by default); raise it for large Slimefun sets
+
 ## Configuration
 
 Main `config.yml` options:
@@ -293,6 +312,7 @@ Main `config.yml` options:
 | `bedrock.geyser-pack-without-mcpackhub` | Without MCPackHub, write the Bedrock pack into Geyser's packs folder |
 | `bedrock.base-items`, `bedrock.auto-collect-items` | Vanilla items to map; record items that got a skin |
 | `bedrock.max-definitions` | Mapping limit (skins × items) |
+| `slimefun.auto-rules`, `slimefun.skin-prefix` | Slimefun auto rules (off by default) and the skin file prefix (`sf.` by default) |
 | `update-checker.check-on-startup`, `update-checker.notify-on-join` | Update checks |
 
 All messages are in `messages.yml`; variables use `{name}`.

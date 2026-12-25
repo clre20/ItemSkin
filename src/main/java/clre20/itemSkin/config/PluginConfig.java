@@ -175,6 +175,19 @@ public final class PluginConfig {
         return clamp(yaml.getInt("bedrock.max-definitions", 4000), 1, 50000);
     }
 
+    // ───── 黏液科技 ─────
+
+    public boolean slimefunAutoRules() {
+        return yaml.getBoolean("slimefun.auto-rules", false);
+    }
+
+    /** 自動規則外觀的檔名前綴（小寫）；只能用外觀名稱允許的字元，不合法時視為空字串（停用）。 */
+    public String slimefunSkinPrefix() {
+        String p = yaml.getString("slimefun.skin-prefix", "sf.");
+        p = p == null ? "" : p.trim().toLowerCase(java.util.Locale.ROOT);
+        return p.matches("[a-z0-9_.-]{1,16}") ? p : "";
+    }
+
     public boolean useMcPackHub() {
         return yaml.getBoolean("pack.use-mcpackhub", true);
     }

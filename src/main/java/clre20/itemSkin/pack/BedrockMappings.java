@@ -34,8 +34,14 @@ public final class BedrockMappings {
      * @param tools            會用「手持工具」拿法的物品（2D 外觀在這些物品上用 2d_handheld 模型）
      * @param handheldForTools config 的 skins.handheld-for-tools
      */
-    public static Result build(List<BedrockPack.Skin> skins, List<String> items, Set<String> tools,
+    public static Result build(List<BedrockPack.Skin> skins, List<String> items,
+                               java.util.function.Function<String, List<String>> itemsFor, Set<String> tools,
                                boolean handheldForTools, int max) {
+        // 外觀 → 要對應的物品（先算好，內層迴圈只查 Set）
+        java.util.Map<String, Set<String>> allowed = new java.util.HashMap<>();
+        for (BedrockPack.Skin s : skins) {
+            allowed.put(s.id(), new java.util.HashSet<>(itemsFor.apply(s.id())));
+        }
         JsonObject itemsJson = new JsonObject();
         int total = 0;
         boolean truncated = false;
@@ -44,6 +50,9 @@ public final class BedrockMappings {
             JsonArray defs = new JsonArray();
             boolean handheld = handheldForTools && tools.contains(item);
             for (BedrockPack.Skin s : skins) {
+                if (!allowed.get(s.id()).contains(item)) {
+                    continue;
+                }
                 if (total >= max) {
                     truncated = true;
                     if (!defs.isEmpty()) {

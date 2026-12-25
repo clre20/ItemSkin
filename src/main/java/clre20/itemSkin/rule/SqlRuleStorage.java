@@ -74,7 +74,7 @@ final class SqlRuleStorage implements RuleStorage {
                     + "skin VARCHAR(200) NOT NULL,"
                     + "material VARCHAR(64) NOT NULL,"
                     + "template " + blob + ","
-                    + "mythic_type VARCHAR(200),"
+                    + "mythic_type VARCHAR(200)," // MythicMobs ID 或黏液科技 ID（依 mode）
                     + "removed_at BIGINT NOT NULL DEFAULT 0)");
         }
         return connection;
@@ -97,8 +97,8 @@ final class SqlRuleStorage implements RuleStorage {
                 byte[] template = rs.getBytes(6);
                 String mythic = rs.getString(7);
                 if ((mode == RuleMode.TEMPLATE && (template == null || template.length == 0))
-                        || (mode == RuleMode.MYTHIC && (mythic == null || mythic.isBlank()))) {
-                    warn.accept("資料庫規則 " + name + "：缺少範本或 MythicMobs ID，略過");
+                        || (mode != RuleMode.TEMPLATE && (mythic == null || mythic.isBlank()))) {
+                    warn.accept("資料庫規則 " + name + "：缺少範本、MythicMobs ID 或黏液科技 ID，略過");
                     continue;
                 }
                 out.add(new Rule(name, folder, mode, rs.getString(4), rs.getString(5), template, mythic, rs.getLong(8)));
@@ -125,7 +125,7 @@ final class SqlRuleStorage implements RuleStorage {
             ps.setString(4, r.skinId());
             ps.setString(5, r.material());
             ps.setBytes(6, r.template());
-            ps.setString(7, r.mythicType());
+            ps.setString(7, r.externalId());
             ps.setLong(8, r.removedAt());
             ps.executeUpdate();
         }

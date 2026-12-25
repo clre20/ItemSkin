@@ -97,7 +97,7 @@ public final class BedrockItems {
         }
         all.addAll(seen);
         if (plugin.rules().ready()) {
-            for (var r : plugin.rules().activeRules()) {
+            for (var r : plugin.rules().allActiveRules()) {
                 String id = normalize(r.material());
                 if (id != null) {
                     all.add(id);

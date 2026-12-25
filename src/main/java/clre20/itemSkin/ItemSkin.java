@@ -55,7 +55,7 @@ public final class ItemSkin extends JavaPlugin {
         packs.rebuild(null);
         rules.reload(count -> {
             // 規則的範本物品加入基岩版對應（新物品會排程重建）
-            for (var r : rules.activeRules()) {
+            for (var r : rules.allActiveRules()) {
                 org.bukkit.Material m = org.bukkit.Material.matchMaterial(r.material());
                 bedrockItems.note(m);
             }

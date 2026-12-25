@@ -58,10 +58,33 @@ public final class PackBuilder {
      * @param tools        手持工具類物品 id
      * @param mappingsFile Geyser 對應檔；null＝不寫
      * @param geyserPack   沒有 MCPackHub 時寫進 Geyser packs 的 .mcpack；null＝不寫
+     * @param pinPrefix    檔名以這個前綴開頭的外觀只對應 pinned 裡列的物品（空字串＝不使用）
+     * @param pinned       外觀 id → 只對應的物品 id（例如黏液科技規則用到的物品）
      */
     public record Bedrock(boolean enabled, boolean generate3d, List<String> items, Set<String> tools,
-                          boolean handheldForTools, int maxItems, Path mappingsFile, Path geyserPack) {
-        public static final Bedrock DISABLED = new Bedrock(false, false, List.of(), Set.of(), false, 0, null, null);
+                          boolean handheldForTools, int maxItems, Path mappingsFile, Path geyserPack,
+                          String pinPrefix, java.util.Map<String, Set<String>> pinned) {
+        public static final Bedrock DISABLED = new Bedrock(false, false, List.of(), Set.of(), false, 0, null, null,
+                "", java.util.Map.of());
+
+        /** 這個外觀要對應的物品（items 的子集合，保持排序）。 */
+        public List<String> itemsFor(String skinId) {
+            String name = skinId.length() > 3 ? skinId.substring(3) : "";
+            if (pinPrefix.isEmpty() || !name.startsWith(pinPrefix)) {
+                return items;
+            }
+            Set<String> only = pinned.get(skinId);
+            if (only == null || only.isEmpty()) {
+                return List.of();
+            }
+            List<String> out = new java.util.ArrayList<>();
+            for (String item : items) {
+                if (only.contains(item)) {
+                    out.add(item);
+                }
+            }
+            return out;
+        }
     }
 
     /**
@@ -137,11 +160,11 @@ public final class PackBuilder {
         }
         BedrockPack.Result pack;
         try {
-            pack = BedrockPack.build(bedrock2d, bedrock3d, b.generate3d(), b.items(), s.description());
+            pack = BedrockPack.build(bedrock2d, bedrock3d, b.generate3d(), b::itemsFor, s.description());
         } catch (IOException | RuntimeException e) {
             return new BedrockResult(null, List.of(), b.items().size(), 0, false, false, false, shortError(e));
         }
-        BedrockMappings.Result mappings = BedrockMappings.build(pack.skins(), b.items(), b.tools(),
+        BedrockMappings.Result mappings = BedrockMappings.build(pack.skins(), b.items(), b::itemsFor, b.tools(),
                 b.handheldForTools(), b.maxItems());
         boolean mappingsChanged = false;
         boolean packChanged = false;

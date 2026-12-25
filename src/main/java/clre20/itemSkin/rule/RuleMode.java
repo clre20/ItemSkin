@@ -7,7 +7,9 @@ public enum RuleMode {
     /** 與範本物品相同（不比耐久、修復成本、數量與 ItemSkin 的外觀標記）。 */
     TEMPLATE("template"),
     /** MythicMobs 物品 ID 相同。 */
-    MYTHIC("mythic");
+    MYTHIC("mythic"),
+    /** 黏液科技物品 ID 相同（物品 PDC 的 slimefun:slimefun_item）。 */
+    SLIMEFUN("slimefun");
 
     private final String id;
 

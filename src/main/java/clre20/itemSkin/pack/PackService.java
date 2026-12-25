@@ -130,6 +130,33 @@ public final class PackService implements Listener {
         return true;
     }
 
+    /** 上次建立材質包時「只對應規則物品」的外觀清單（判斷要不要為基岩版重建）。 */
+    private java.util.Map<String, java.util.Set<String>> lastPinned = java.util.Map.of();
+    /** 有一次建立因為規則還沒讀完而沒寫 Geyser 檔案，規則讀完後要補建。 */
+    private boolean pendingPinnedCheck;
+
+    /** 規則用到的物品變了（例如黏液科技自動規則在啟動完成後才查到物品）時重建，讓基岩版對應跟上。 */
+    public void rebuildIfBedrockPinnedChanged() {
+        rebuildIfBedrockPinnedChanged(10);
+    }
+
+    private void rebuildIfBedrockPinnedChanged(int retries) {
+        if (!plugin.config().bedrockEnabled() || !plugin.isEnabled()) {
+            return;
+        }
+        if (building() || !plugin.rules().ready()) {
+            // 材質包還在建或規則還在讀：稍後再檢查
+            if (retries > 0) {
+                Bukkit.getScheduler().runTaskLater(plugin, () -> rebuildIfBedrockPinnedChanged(retries - 1), 40L);
+            }
+            return;
+        }
+        if (pendingPinnedCheck || !plugin.rules().pinnedBedrockItems().equals(lastPinned)) {
+            pendingPinnedCheck = false;
+            rebuild(null);
+        }
+    }
+
     /** 最後一次建立的基岩版結果；沒有開啟基岩版時為 null。 */
     public PackBuilder.BedrockResult lastBedrock() {
         return lastBedrock;
@@ -162,8 +189,19 @@ public final class PackService implements Listener {
         } else {
             plugin.getLogger().warning(plugin.messages().console("bedrock-geyser-missing"));
         }
+        // 規則還沒讀完（啟動時或重新載入中）：這次不寫 Geyser 的檔案，避免寫出少了規則物品的對應；
+        // Geyser 啟動時會讀到上一次完整的對應檔，規則讀完後會再檢查一次（rebuildIfBedrockPinnedChanged）
+        boolean rulesReady = plugin.rules().ready();
+        java.util.Map<String, java.util.Set<String>> pinned = rulesReady ? plugin.rules().pinnedBedrockItems() : lastPinned;
+        if (rulesReady) {
+            lastPinned = pinned;
+        } else {
+            mappings = null;
+            pack = null;
+            pendingPinnedCheck = true;
+        }
         return new PackBuilder.Bedrock(true, c.bedrockGenerate3d(), items, java.util.Set.copyOf(tools),
-                c.handheldForTools(), c.bedrockMaxItems(), mappings, pack);
+                c.handheldForTools(), c.bedrockMaxItems(), mappings, pack, c.slimefunSkinPrefix(), pinned);
     }
 
     /** Geyser 的資料夾：config 有指定就用指定的（必須在 plugins 底下），否則找 Geyser-Spigot／Geyser-Paper。 */

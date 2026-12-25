@@ -23,12 +23,18 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.event.server.PluginEnableEvent;
+import org.bukkit.event.server.ServerLoadEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -42,6 +48,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -62,7 +70,8 @@ import java.util.function.Consumer;
 public final class RuleService implements Listener {
 
     public enum AddResult { CREATED, UPDATED, BAD_NAME, BAD_FOLDER, NAME_IN_OTHER_FOLDER, NO_SKIN, EMPTY_HAND,
-        BLOCKED_MATERIAL, TEMPLATE_TOO_LARGE, NO_MYTHIC, NOT_MYTHIC_ITEM, LIMIT, NOT_READY }
+        BLOCKED_MATERIAL, TEMPLATE_TOO_LARGE, NO_MYTHIC, NOT_MYTHIC_ITEM, NO_SLIMEFUN, NOT_SLIMEFUN_ITEM,
+        UNKNOWN_SLIMEFUN_ID, LIMIT, NOT_READY }
 
     /** 一條已編譯的有效規則。 */
     private record Active(Rule rule, Material material, ItemStack template, String marker) {
@@ -76,6 +85,9 @@ public final class RuleService implements Listener {
 
     private final ItemSkin plugin;
     private final MythicHook mythic = new MythicHook();
+    private final SlimefunHook slimefun = new SlimefunHook();
+    /** 由外觀檔名產生的黏液科技自動規則（不存檔；載入、伺服器啟動完成時重新計算）。 */
+    private List<Rule> autoRules = List.of();
     private final ExecutorService io = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "ItemSkin-Rules");
         t.setDaemon(true);
@@ -167,8 +179,11 @@ public final class RuleService implements Listener {
                 for (Rule r : result) {
                     map.put(r.name(), r);
                 }
+                autoRules = computeAutoRules(map, true);
                 rebuildSnapshot(map);
                 loaded = true;
+                // 規則用到的物品有變時，等這次的材質包建完再為基岩版重建一次
+                Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.packs().rebuildIfBedrockPinnedChanged(), 60L);
                 int active = activeCount();
                 plugin.getLogger().info(plugin.messages().console("rules-loaded", "count", active,
                         "storage", storageName));
@@ -195,8 +210,14 @@ public final class RuleService implements Listener {
         Set<Material> watched = EnumSet.noneOf(Material.class);
         List<String> names = new ArrayList<>(all.keySet());
         Collections.sort(names);
+        List<Rule> ordered = new ArrayList<>(names.size() + autoRules.size());
         for (String name : names) {
-            Rule r = all.get(name);
+            ordered.add(all.get(name));
+        }
+        // 自動規則排在後面：同一個黏液科技 ID 有手動規則時以手動規則為準
+        ordered.addAll(autoRules);
+        for (Rule r : ordered) {
+            String name = r.name();
             Material m = Material.matchMaterial(r.material());
             if (m == null) {
                 continue;
@@ -234,8 +255,8 @@ public final class RuleService implements Listener {
             if (r.template() != null) {
                 md.update(r.template());
             }
-            if (r.mythicType() != null) {
-                md.update(r.mythicType().getBytes(StandardCharsets.UTF_8));
+            if (r.externalId() != null) {
+                md.update(r.externalId().getBytes(StandardCharsets.UTF_8));
             }
             return HexFormat.of().formatHex(md.digest(), 0, 4);
         } catch (NoSuchAlgorithmException e) {
@@ -258,6 +279,7 @@ public final class RuleService implements Listener {
         }
         pendingScan.clear();
         openCooldown.clear();
+        autoRules = List.of();
         snap = Snapshot.EMPTY;
     }
 
@@ -293,6 +315,173 @@ public final class RuleService implements Listener {
         return out;
     }
 
+    /** 由外觀檔名產生的黏液科技自動規則。 */
+    public List<Rule> autoRules() {
+        return autoRules;
+    }
+
+    /** 手動規則＋自動規則（基岩版對應用）。 */
+    public List<Rule> allActiveRules() {
+        List<Rule> out = activeRules();
+        out.addAll(autoRules);
+        return out;
+    }
+
+    public SlimefunHook slimefun() {
+        return slimefun;
+    }
+
+    /**
+     * 只對應到規則物品的外觀（檔名以 slimefun.skin-prefix 開頭）：外觀 id → 原版物品 id（小寫）。
+     * 這些外觀在基岩版只對應規則用到的物品，不和其他物品交叉組合，避免幾百個外觀 × 幾十種物品的對應爆量。
+     */
+    public Map<String, Set<String>> pinnedBedrockItems() {
+        String prefix = plugin.config().slimefunSkinPrefix();
+        Map<String, Set<String>> out = new TreeMap<>();
+        if (prefix.isEmpty()) {
+            return out;
+        }
+        for (Rule r : allActiveRules()) {
+            String skinName = r.skinId().length() > 3 ? r.skinId().substring(3) : "";
+            if (!skinName.startsWith(prefix)) {
+                continue;
+            }
+            Material m = Material.matchMaterial(r.material());
+            if (m != null && m.isItem()) {
+                out.computeIfAbsent(r.skinId(), k -> new TreeSet<>()).add(m.getKey().getKey());
+            }
+        }
+        return out;
+    }
+
+    // ───────── 黏液科技自動規則 ─────────
+
+    /**
+     * 掃描 skins/2d/前綴*.png 與 skins/3d/前綴* 資料夾產生自動規則（檔名去掉前綴後轉大寫＝黏液科技 ID）。
+     * 同一個 ID 已有手動規則時略過；材質用黏液科技查，查不到（ID 不存在或黏液科技還沒載入）的略過。
+     */
+    private List<Rule> computeAutoRules(Map<String, Rule> stored, boolean log) {
+        PluginConfig c = plugin.config();
+        String prefix = c.slimefunSkinPrefix();
+        if (!c.slimefunAutoRules() || prefix.isEmpty()) {
+            return List.of();
+        }
+        Set<String> manual = new HashSet<>();
+        for (Rule r : stored.values()) {
+            if (!r.removed() && r.mode() == RuleMode.SLIMEFUN && r.externalId() != null) {
+                manual.add(r.externalId().toUpperCase(Locale.ROOT));
+            }
+        }
+        Map<String, String> skins = new TreeMap<>();
+        Path base = plugin.getDataFolder().toPath().resolve("skins");
+        for (String name : listNames(base.resolve("2d"), prefix, true)) {
+            skins.put(name, "2d/" + name);
+        }
+        for (String name : listNames(base.resolve("3d"), prefix, false)) {
+            skins.putIfAbsent(name, "3d/" + name);
+        }
+        if (skins.isEmpty()) {
+            return List.of();
+        }
+        boolean sfReady = slimefun.available();
+        List<Rule> out = new ArrayList<>();
+        List<String> unresolved = new ArrayList<>();
+        for (Map.Entry<String, String> e : skins.entrySet()) {
+            String name = e.getKey();
+            String id = name.substring(prefix.length()).toUpperCase(Locale.ROOT);
+            if (id.isEmpty() || manual.contains(id) || stored.containsKey(name)) {
+                continue;
+            }
+            Material m = sfReady ? slimefun.materialOf(id) : null;
+            if (m == null) {
+                unresolved.add(id);
+                continue;
+            }
+            out.add(new Rule(name, "", RuleMode.SLIMEFUN, e.getValue(), m.name(), null, id, 0L));
+        }
+        if (log) {
+            if (!sfReady) {
+                plugin.getLogger().info(plugin.messages().console("slimefun-auto-waiting", "count", skins.size()));
+            } else {
+                plugin.getLogger().info(plugin.messages().console("slimefun-auto-loaded", "count", out.size()));
+                if (!unresolved.isEmpty()) {
+                    plugin.getLogger().warning(plugin.messages().console("slimefun-auto-unresolved",
+                            "count", unresolved.size(),
+                            "ids", String.join(", ", unresolved.subList(0, Math.min(10, unresolved.size())))));
+                }
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    /** 資料夾裡以前綴開頭的外觀名稱（2D 是 .png 檔，3D 是資料夾），不跟隨捷徑、只收合法名稱。 */
+    private static List<String> listNames(Path dir, String prefix, boolean png) {
+        List<String> out = new ArrayList<>();
+        if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
+            return out;
+        }
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir)) {
+            for (Path p : stream) {
+                String file = p.getFileName().toString().toLowerCase(Locale.ROOT);
+                String name;
+                if (png) {
+                    if (!file.endsWith(".png") || !Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS)) {
+                        continue;
+                    }
+                    name = file.substring(0, file.length() - 4);
+                } else {
+                    if (!Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS)) {
+                        continue;
+                    }
+                    name = file;
+                }
+                if (name.startsWith(prefix) && Rule.validName(name)) {
+                    out.add(name);
+                }
+                if (out.size() >= 10000) {
+                    break;
+                }
+            }
+        } catch (IOException ignored) {
+            // 讀不到資料夾時當作沒有
+        }
+        return out;
+    }
+
+    /** 重新計算自動規則；有變動時重建快照並回傳 true。 */
+    public boolean refreshAutoRules(boolean log) {
+        if (!ready()) {
+            return false;
+        }
+        List<Rule> next = computeAutoRules(snap.all(), false);
+        if (sameRules(next, autoRules)) {
+            return false;
+        }
+        if (log) {
+            // 有變動才在後台顯示結果
+            next = computeAutoRules(snap.all(), true);
+        }
+        autoRules = next;
+        rebuildSnapshot(new HashMap<>(snap.all()));
+        return true;
+    }
+
+    /** Rule 有 byte[] 欄位，record 的 equals 不能直接比；自動規則沒有範本，比其他欄位即可。 */
+    private static boolean sameRules(List<Rule> a, List<Rule> b) {
+        if (a.size() != b.size()) {
+            return false;
+        }
+        for (int i = 0; i < a.size(); i++) {
+            Rule x = a.get(i);
+            Rule y = b.get(i);
+            if (!x.name().equals(y.name()) || !x.skinId().equals(y.skinId()) || !x.material().equals(y.material())
+                    || !java.util.Objects.equals(x.externalId(), y.externalId())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public Rule get(String name) {
         Rule r = name == null ? null : snap.all().get(name.toLowerCase(Locale.ROOT));
         return r == null || r.removed() ? null : r;
@@ -304,6 +493,16 @@ public final class RuleService implements Listener {
      * @param path 「名稱」或「分類/.../名稱」
      */
     public AddResult add(String path, String skinId, RuleMode mode, ItemStack held, Consumer<Boolean> saved) {
+        return add(path, skinId, mode, held, null, saved);
+    }
+
+    /**
+     * 新增或覆寫規則。
+     *
+     * @param explicitId SLIMEFUN 模式直接指定黏液科技 ID（不需要手持物品）；其他情況為 null
+     */
+    public AddResult add(String path, String skinId, RuleMode mode, ItemStack held, String explicitId,
+                         Consumer<Boolean> saved) {
         if (!ready()) {
             return AddResult.NOT_READY;
         }
@@ -327,23 +526,43 @@ public final class RuleService implements Listener {
         if (plugin.packs().library().get(skinId) == null) {
             return AddResult.NO_SKIN;
         }
-        if (held == null || held.isEmpty()) {
-            return AddResult.EMPTY_HAND;
+        Material material;
+        String externalId = null;
+        if (mode == RuleMode.SLIMEFUN && explicitId != null) {
+            if (!slimefun.available()) {
+                return AddResult.NO_SLIMEFUN;
+            }
+            externalId = explicitId.toUpperCase(Locale.ROOT);
+            material = slimefun.materialOf(externalId);
+            if (material == null) {
+                return AddResult.UNKNOWN_SLIMEFUN_ID;
+            }
+        } else {
+            if (held == null || held.isEmpty()) {
+                return AddResult.EMPTY_HAND;
+            }
+            material = held.getType();
         }
-        if (plugin.config().isBlocked(held.getType())) {
+        if (plugin.config().isBlocked(material)) {
             return AddResult.BLOCKED_MATERIAL;
         }
         if ((existing == null || existing.removed()) && activeCount() >= plugin.config().ruleMaxRules()) {
             return AddResult.LIMIT;
         }
         byte[] template = null;
-        String mythicType = null;
-        if (mode == RuleMode.MYTHIC) {
+        if (mode == RuleMode.SLIMEFUN) {
+            if (externalId == null) {
+                externalId = slimefun.idOf(held);
+                if (externalId == null) {
+                    return AddResult.NOT_SLIMEFUN_ITEM;
+                }
+            }
+        } else if (mode == RuleMode.MYTHIC) {
             if (!mythic.available()) {
                 return AddResult.NO_MYTHIC;
             }
-            mythicType = mythic.typeOf(held);
-            if (mythicType == null) {
+            externalId = mythic.typeOf(held);
+            if (externalId == null) {
                 return AddResult.NOT_MYTHIC_ITEM;
             }
         } else {
@@ -352,9 +571,9 @@ public final class RuleService implements Listener {
                 return AddResult.TEMPLATE_TOO_LARGE;
             }
         }
-        Rule rule = new Rule(name, folder, mode, skinId, held.getType().name(), template, mythicType, 0L);
+        Rule rule = new Rule(name, folder, mode, skinId, material.name(), template, externalId, 0L);
         put(rule, saved);
-        plugin.bedrockItems().note(held.getType());
+        plugin.bedrockItems().note(material);
         return existing == null || existing.removed() ? AddResult.CREATED : AddResult.UPDATED;
     }
 
@@ -440,6 +659,8 @@ public final class RuleService implements Listener {
         ItemStack normalized = null;
         String mythicType = null;
         boolean mythicChecked = false;
+        String slimefunId = null;
+        boolean slimefunChecked = false;
         for (Active a : candidates) {
             if (a.rule().mode() == RuleMode.TEMPLATE) {
                 if (normalized == null) {
@@ -448,12 +669,20 @@ public final class RuleService implements Listener {
                 if (a.template() != null && a.template().isSimilar(normalized)) {
                     return a;
                 }
+            } else if (a.rule().mode() == RuleMode.SLIMEFUN) {
+                if (!slimefunChecked) {
+                    slimefunId = slimefun.idOf(item);
+                    slimefunChecked = true;
+                }
+                if (slimefunId != null && slimefunId.equalsIgnoreCase(a.rule().externalId())) {
+                    return a;
+                }
             } else {
                 if (!mythicChecked) {
                     mythicType = mythic.typeOf(item);
                     mythicChecked = true;
                 }
-                if (mythicType != null && mythicType.equalsIgnoreCase(a.rule().mythicType())) {
+                if (mythicType != null && mythicType.equalsIgnoreCase(a.rule().externalId())) {
                     return a;
                 }
             }
@@ -632,6 +861,8 @@ public final class RuleService implements Listener {
     public void onPluginEnable(PluginEnableEvent event) {
         if (event.getPlugin().getName().equals("MythicMobs")) {
             mythic.reset();
+        } else if (event.getPlugin().getName().equals("Slimefun")) {
+            slimefun.reset();
         }
     }
 
@@ -639,6 +870,23 @@ public final class RuleService implements Listener {
     public void onPluginDisable(PluginDisableEvent event) {
         if (event.getPlugin().getName().equals("MythicMobs")) {
             mythic.reset();
+        } else if (event.getPlugin().getName().equals("Slimefun")) {
+            slimefun.reset();
         }
+    }
+
+    /** 伺服器啟動完成：黏液科技與附加插件的物品都註冊好了，重新計算自動規則並更新基岩版對應。 */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onServerLoad(ServerLoadEvent event) {
+        if (event.getType() != ServerLoadEvent.LoadType.STARTUP) {
+            return;
+        }
+        // 再等 2 秒，讓啟動完成後才註冊物品的附加插件也註冊完
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (refreshAutoRules(true)) {
+                scanOnline();
+            }
+            plugin.packs().rebuildIfBedrockPinnedChanged();
+        }, 40L);
     }
 }

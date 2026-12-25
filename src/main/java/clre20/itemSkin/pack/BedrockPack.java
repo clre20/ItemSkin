@@ -65,24 +65,25 @@ public final class BedrockPack {
     }
 
     private final boolean generate3d;
-    private final List<String> items;
+    private final java.util.function.Function<String, List<String>> itemsFor;
     private final TreeMap<String, byte[]> files = new TreeMap<>();
     private final JsonObject textureData = new JsonObject();
     private final List<Skin> skins = new ArrayList<>();
     private final List<Note> notes = new ArrayList<>();
     private final Map<String, String> usedKeys = new LinkedHashMap<>();
 
-    private BedrockPack(boolean generate3d, List<String> items) {
+    private BedrockPack(boolean generate3d, java.util.function.Function<String, List<String>> itemsFor) {
         this.generate3d = generate3d;
-        this.items = items;
+        this.itemsFor = itemsFor;
     }
 
     /**
-     * @param items 要產生 attachable 的原版物品 id（小寫，不含 minecraft:），和對應檔使用同一份
+     * @param itemsFor 外觀 id → 要產生 attachable 的原版物品 id（小寫，不含 minecraft:），和對應檔使用同一份
      */
-    public static Result build(List<Source2d> twoD, List<Source3d> threeD, boolean generate3d, List<String> items,
+    public static Result build(List<Source2d> twoD, List<Source3d> threeD, boolean generate3d,
+                               java.util.function.Function<String, List<String>> itemsFor,
                                String description) throws IOException {
-        BedrockPack b = new BedrockPack(generate3d, items);
+        BedrockPack b = new BedrockPack(generate3d, itemsFor);
         for (Source2d s : twoD) {
             b.add2d(s);
         }
@@ -326,7 +327,7 @@ public final class BedrockPack {
         files.put(texPath + ".png", atlasPng);
         files.put("models/entity/itemskin/" + key + ".geo.json", json(geoFile));
         files.put("animations/itemskin/" + key + ".animation.json", json(animFile));
-        for (String item : items) {
+        for (String item : itemsFor.apply("3d/" + s.name())) {
             files.put("attachables/itemskin/" + key + "/" + item + ".json",
                     json(attachable(BedrockMappings.identifier(key, item), key, geo, texPath)));
         }

@@ -173,6 +173,18 @@ rules:
       password: ""
       use-ssl: false
 
+# ───────── 黏液科技（Slimefun）─────────
+# 規則可以依黏液科技物品 ID 比對：/itemskin rule add <名稱> <外觀> slimefun（手拿黏液科技物品）
+#   或 /itemskin rule add <名稱> <外觀> slimefun:<ID>（不用拿物品，例如 slimefun:COPPER_DUST）
+slimefun:
+  # 自動規則：外觀檔名以 skin-prefix 開頭時，自動套到同名的黏液科技物品，不用一條條建規則
+  #   例如 skins/2d/sf.copper_dust.png → 黏液科技物品 COPPER_DUST（檔名去掉前綴後轉大寫）
+  #   同一個 ID 有手動規則時以手動規則為準；伺服器啟動完成後會再檢查一次（附加插件的物品較晚註冊）
+  auto-rules: false
+  # 自動規則的檔名前綴（小寫英文、數字、底線、減號、點）
+  # 這個前綴的外觀在基岩版只對應規則用到的物品，不和 base-items 交叉組合（幾百個外觀也不會讓對應爆量）
+  skin-prefix: "sf."
+
 update-checker:
   # 啟動時在後台檢查 GitHub 上的新版本
   check-on-startup: true
