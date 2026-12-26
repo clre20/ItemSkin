@@ -227,6 +227,8 @@ public final class BedrockPack {
 
         JsonArray cubes = new JsonArray();
         double minY = 16;
+        double[] lo = {16, 16, 16};
+        double[] hi = {0, 0, 0};
         for (JsonElement el : elements) {
             JsonObject e = obj(el);
             if (e == null) {
@@ -239,6 +241,10 @@ public final class BedrockPack {
             }
             if (from == null || to == null) {
                 return "element without from/to";
+            }
+            for (int i = 0; i < 3; i++) {
+                lo[i] = Math.min(lo[i], from[i]);
+                hi[i] = Math.max(hi[i], to[i]);
             }
             JsonObject cube = new JsonObject();
             cube.add("origin", arr(-to[0] + 8, from[1], from[2] - 8));
@@ -323,7 +329,8 @@ public final class BedrockPack {
         anims.add("animation.itemskin." + key + ".firstperson", pose(display, "firstperson_righthand",
                 new double[]{90, 60, -40}, new double[]{4, 10, 4}, 1.5,
                 new double[]{0, 45, 0}, new double[]{0, 0, 0}, 0.4));
-        anims.add("animation.itemskin." + key + ".head", headPose(minY));
+        boolean headSized = hi[0] - lo[0] <= 8.01 && hi[1] - lo[1] <= 8.01 && hi[2] - lo[2] <= 8.01;
+        anims.add("animation.itemskin." + key + ".head", headPose(minY, headSized));
         JsonObject animFile = new JsonObject();
         animFile.addProperty("format_version", "1.8.0");
         animFile.add("animations", anims);
@@ -397,12 +404,14 @@ public final class BedrockPack {
      * 戴在頭上（ItemSkin 用隱形盔甲座顯示放好的方塊）：盔甲座站在方塊上面一格，模型往下移到方塊的位置，
      * 模型底部對齊方塊底部（頭顱大小的模型也是放在地上的樣子）。
      */
-    private static JsonObject headPose(double minY) {
+    private static JsonObject headPose(double minY, boolean headSized) {
         JsonObject bones = new JsonObject();
         JsonObject root = new JsonObject();
         root.add("rotation", arr(0, 0, 0));
         root.add("position", arr(0, HEAD_OFFSET - minY, 0));
-        root.add("scale", arr(1.03, 1.03, 1.03));
+        // 頭顱大小的模型放在頭顱方塊上：基岩版頭顱的外層（帽子層）每邊大 0.5 像素（9 像素寬），要放大到 1.14 倍才蓋得住
+        double scale = headSized ? 1.14 : 1.03;
+        root.add("scale", arr(scale, scale, scale));
         bones.add("itemskin", root);
         JsonObject a = new JsonObject();
         a.addProperty("loop", true);

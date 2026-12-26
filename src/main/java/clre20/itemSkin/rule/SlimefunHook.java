@@ -194,6 +194,32 @@ public final class SlimefunHook {
         }
     }
 
+    private final java.util.Map<String, Boolean> colorCycling = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * 放好後會自己一直換顏色的方塊（彩虹羊毛、玻璃、陶土等，含節日版與附加插件）：ticker 是黏液科技的 RainbowTickHandler。
+     * 這類方塊的變色就是它的外觀，放好的方塊不蓋外觀。
+     */
+    public boolean isColorCycling(String id) {
+        if (id == null || !available() || !resolve()) {
+            return false;
+        }
+        return colorCycling.computeIfAbsent(id.toUpperCase(Locale.ROOT), key -> {
+            try {
+                Object sf = getById.invoke(null, key);
+                Object ticker = sf == null ? null : sf.getClass().getMethod("getBlockTicker").invoke(sf);
+                for (Class<?> c = ticker == null ? null : ticker.getClass(); c != null; c = c.getSuperclass()) {
+                    if (c.getSimpleName().equals("RainbowTickHandler")) {
+                        return true;
+                    }
+                }
+                return false;
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                return false;
+            }
+        });
+    }
+
     /** 一個已註冊的黏液科技物品。 */
     public record Entry(String id, String addon, Material material, boolean placeable, boolean disabled) {
     }
@@ -245,6 +271,7 @@ public final class SlimefunHook {
     /** 黏液科技重新載入或關閉時重新取得方法。 */
     public void reset() {
         resolved = false;
+        colorCycling.clear();
         getById = null;
         getItem = null;
         menusResolved = false;

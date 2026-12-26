@@ -59,7 +59,7 @@ import java.util.UUID;
  */
 public final class BlockDisplayService implements Listener {
 
-    private record Shown(ItemDisplay java, ArmorStand bedrock, String skinId) {
+    private record Shown(ItemDisplay java, ArmorStand bedrock, String skinId, String slimefunId) {
     }
 
     private final ItemSkin plugin;
@@ -68,6 +68,7 @@ public final class BlockDisplayService implements Listener {
     /** 世界 → 區塊 → 黏液科技方塊位置（對帳時重建，區塊載入時查這裡）。 */
     private final Map<World, Map<Long, List<Location>>> index = new HashMap<>();
     private BukkitTask task;
+    private BukkitTask sweepTask;
 
     public BlockDisplayService(ItemSkin plugin) {
         this.plugin = plugin;
@@ -86,6 +87,7 @@ public final class BlockDisplayService implements Listener {
         }
         int seconds = Math.max(5, plugin.config().blockDisplayRefreshSeconds());
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::reconcile, 20L, seconds * 20L);
+        sweepTask = Bukkit.getScheduler().runTaskTimer(plugin, this::sweep, 40L, 20L);
     }
 
     public void stop() {
@@ -93,10 +95,15 @@ public final class BlockDisplayService implements Listener {
             task.cancel();
             task = null;
         }
+        if (sweepTask != null) {
+            sweepTask.cancel();
+            sweepTask = null;
+        }
         for (Shown s : shown.values()) {
             removeEntities(s);
         }
         shown.clear();
+        vanished.clear();
         index.clear();
         // 舊版本或異常關閉留下的實體（理論上不存檔，保險起見）
         for (World w : Bukkit.getWorlds()) {
@@ -149,6 +156,57 @@ public final class BlockDisplayService implements Listener {
         }
     }
 
+    /**
+     * 每秒檢查已顯示的位置：方塊不見或換成別的黏液科技方塊（機器人移動、爆炸、工具連鎖挖掘等沒有逐格事件的情況）就馬上移除，
+     * 不用等下一次對帳。原本的方塊如果是移到隔壁（機器人一次走一格），在隔壁補上外觀。
+     */
+    private void sweep() {
+        if (!enabled() || (shown.isEmpty() && vanished.isEmpty())) {
+            return;
+        }
+        for (Map.Entry<Location, Shown> e : new ArrayList<>(shown.entrySet())) {
+            Location key = e.getKey();
+            if (!key.getWorld().isChunkLoaded(key.getBlockX() >> 4, key.getBlockZ() >> 4)) {
+                continue;
+            }
+            String id = e.getValue().slimefunId();
+            if (!key.getBlock().isEmpty() && id.equals(plugin.rules().slimefun().idAt(key))) {
+                continue;
+            }
+            remove(key);
+            vanished.put(key, new Vanished(id, VANISHED_SECONDS));
+        }
+        // 黏液科技的方塊資料搬移是排隊處理的（下一輪 ticker 才搬），所以隔壁要連續看幾秒
+        for (Map.Entry<Location, Vanished> e : new ArrayList<>(vanished.entrySet())) {
+            Location key = e.getKey();
+            Vanished v = e.getValue();
+            boolean found = false;
+            for (BlockFace face : NEIGHBOURS) {
+                Location n = key.clone().add(face.getModX(), face.getModY(), face.getModZ());
+                if (!shown.containsKey(n) && n.getWorld().isChunkLoaded(n.getBlockX() >> 4, n.getBlockZ() >> 4)
+                        && v.slimefunId().equals(plugin.rules().slimefun().idAt(n))) {
+                    update(n);
+                    found = true;
+                }
+            }
+            if (found || v.secondsLeft() <= 1) {
+                vanished.remove(key);
+            } else {
+                vanished.put(key, new Vanished(v.slimefunId(), v.secondsLeft() - 1));
+            }
+        }
+    }
+
+    /** 剛不見的方塊：之後幾秒內在隔壁找同一個黏液科技方塊。 */
+    private record Vanished(String slimefunId, int secondsLeft) {
+    }
+
+    private static final int VANISHED_SECONDS = 5;
+    private final Map<Location, Vanished> vanished = new HashMap<>();
+
+    private static final BlockFace[] NEIGHBOURS = {
+            BlockFace.NORTH, BlockFace.SOUTH, BlockFace.EAST, BlockFace.WEST, BlockFace.UP, BlockFace.DOWN};
+
     /** 這個位置該顯示什麼就顯示什麼（沒有 3D 外觀時移除）。 */
     private void update(Location key) {
         String skinId = skinAt(key);
@@ -176,6 +234,10 @@ public final class BlockDisplayService implements Listener {
             return null;
         }
         String id = plugin.rules().slimefun().idAt(key);
+        // 會自己變色的方塊（彩虹羊毛等）：變色就是它的外觀，蓋上固定的模型反而看不到變色
+        if (plugin.rules().slimefun().isColorCycling(id)) {
+            return null;
+        }
         String skinId = plugin.rules().skinForSlimefun(id);
         if (skinId == null) {
             return null;
@@ -191,8 +253,12 @@ public final class BlockDisplayService implements Listener {
         if (skin == null || type.isAir()) {
             return;
         }
-        // 物品材質用黏液科技物品本身的材質：基岩版的自訂物品只對應這個材質（彩虹方塊放好後會一直換方塊種類）
-        Material itemType = plugin.rules().slimefun().materialOf(plugin.rules().slimefun().idAt(key));
+        // 物品材質用黏液科技物品本身的材質：基岩版的自訂物品只對應這個材質（放好的方塊種類可能和物品不同）
+        String sfId = plugin.rules().slimefun().idAt(key);
+        if (sfId == null) {
+            return;
+        }
+        Material itemType = plugin.rules().slimefun().materialOf(sfId);
         if (itemType == null) {
             itemType = itemMaterial(type);
         }
@@ -212,6 +278,9 @@ public final class BlockDisplayService implements Listener {
             shift.set((float) -d.getFacing().getModX() * 0.25f, 0, (float) -d.getFacing().getModZ() * 0.25f);
         }
 
+        // 頭顱的外層（帽子層）比頭大一圈（每邊 0.25 像素），有畫外層的頭顱會從模型裡透出來：頭顱用 1.07 倍蓋過外層
+        boolean head = type == Material.PLAYER_HEAD || type == Material.PLAYER_WALL_HEAD;
+        float scale = head ? 1.07f : 1.01f;
         Location center = key.clone().add(0.5, 0.5, 0.5);
         ItemDisplay java = key.getWorld().spawn(center, ItemDisplay.class, d -> {
             d.setPersistent(false);
@@ -220,7 +289,7 @@ public final class BlockDisplayService implements Listener {
             d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
             d.setTransformation(new Transformation(new Vector3f(shift),
                     new AxisAngle4f((float) Math.toRadians(angle), 0, 1, 0),
-                    new Vector3f(1.01f, 1.01f, 1.01f), new AxisAngle4f()));
+                    new Vector3f(scale, scale, scale), new AxisAngle4f()));
             d.setViewRange(plugin.config().blockDisplayViewRange());
         });
         ArmorStand bedrock = null;
@@ -249,7 +318,7 @@ public final class BlockDisplayService implements Listener {
                 }
             });
         }
-        Shown s = new Shown(java, bedrock, skinId);
+        Shown s = new Shown(java, bedrock, skinId, sfId);
         shown.put(key, s);
         refreshLight(key, s);
         for (Player p : Bukkit.getOnlinePlayers()) {
