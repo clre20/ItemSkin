@@ -258,6 +258,62 @@ public final class PluginConfig {
         return yaml.getBoolean("rules.apply-on.held", true);
     }
 
+    public boolean blockDisplayEnabled() {
+        return yaml.getBoolean("block-display.enabled", false);
+    }
+
+    public boolean blockDisplayBedrock() {
+        return yaml.getBoolean("block-display.bedrock", true);
+    }
+
+    public int blockDisplayRefreshSeconds() {
+        return yaml.getInt("block-display.refresh-seconds", 30);
+    }
+
+    public float blockDisplayViewRange() {
+        return (float) yaml.getDouble("block-display.view-range", 1.0);
+    }
+
+    public double blockDisplayBedrockYawOffset() {
+        return yaml.getDouble("block-display.bedrock-yaw-offset", 0.0);
+    }
+
+    public boolean bedrock3dDrops() {
+        return yaml.getBoolean("bedrock-3d.drops", true);
+    }
+
+    public boolean bedrock3dItemFrames() {
+        return yaml.getBoolean("bedrock-3d.item-frames", true);
+    }
+
+    public double bedrock3dDropScale() {
+        return yaml.getDouble("bedrock-3d.drop-scale", 0.28);
+    }
+
+    public double bedrock3dFrameScale() {
+        return yaml.getDouble("bedrock-3d.frame-scale", 0.5);
+    }
+
+    public boolean ruleApplyOnClose() {
+        return yaml.getBoolean("rules.apply-on.close", true);
+    }
+
+    public boolean ruleApplyOnDrop() {
+        return yaml.getBoolean("rules.apply-on.drop", true);
+    }
+
+    public boolean ruleApplyOnEntitiesLoad() {
+        return yaml.getBoolean("rules.apply-on.chunk-load", true);
+    }
+
+    public java.util.List<String> ruleApplyOnPluginMenus() {
+        return yaml.getStringList("rules.apply-on.plugin-menus");
+    }
+
+    public int ruleMenuRefreshTicks() {
+        return Math.max(0, yaml.getInt("rules.apply-on.menu-refresh-ticks", 20));
+    }
+
     public int ruleMaxRules() {
         return clamp(yaml.getInt("rules.max-rules", 1000), 1, 100000);
     }

@@ -157,6 +157,8 @@ public final class ItemSkinCommand implements TabExecutor {
         plugin.packs().connectHost();
         plugin.messages().send(sender, "command.reloading");
         plugin.rules().reload(count -> {
+            plugin.blockDisplays().start();
+            plugin.entityDisplays().start();
             if (count >= 0 && (!(sender instanceof Player p) || p.isOnline())) {
                 plugin.messages().send(sender, "command.rules-reloaded", "count", count,
                         "storage", plugin.rules().storageName());

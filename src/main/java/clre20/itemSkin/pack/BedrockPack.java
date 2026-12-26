@@ -226,6 +226,7 @@ public final class BedrockPack {
         }
 
         JsonArray cubes = new JsonArray();
+        double minY = 16;
         for (JsonElement el : elements) {
             JsonObject e = obj(el);
             if (e == null) {
@@ -233,6 +234,9 @@ public final class BedrockPack {
             }
             double[] from = vec(e.get("from"));
             double[] to = vec(e.get("to"));
+            if (from != null) {
+                minY = Math.min(minY, from[1]);
+            }
             if (from == null || to == null) {
                 return "element without from/to";
             }
@@ -319,6 +323,7 @@ public final class BedrockPack {
         anims.add("animation.itemskin." + key + ".firstperson", pose(display, "firstperson_righthand",
                 new double[]{90, 60, -40}, new double[]{4, 10, 4}, 1.5,
                 new double[]{0, 45, 0}, new double[]{0, 0, 0}, 0.4));
+        anims.add("animation.itemskin." + key + ".head", headPose(minY));
         JsonObject animFile = new JsonObject();
         animFile.addProperty("format_version", "1.8.0");
         animFile.add("animations", anims);
@@ -328,7 +333,9 @@ public final class BedrockPack {
         files.put("models/entity/itemskin/" + key + ".geo.json", json(geoFile));
         files.put("animations/itemskin/" + key + ".animation.json", json(animFile));
         for (String item : itemsFor.apply("3d/" + s.name())) {
-            files.put("attachables/itemskin/" + key + "/" + item + ".json",
+            // 檔名只用來區分，物品名稱太長時縮短，讓路徑維持在 80 字元內
+            String file = item.length() > 20 ? item.substring(0, 13) + "_" + hash(item).substring(0, 6) : item;
+            files.put("attachables/itemskin/" + key + "/" + file + ".json",
                     json(attachable(BedrockMappings.identifier(key, item), key, geo, texPath)));
         }
         return null;
@@ -386,6 +393,26 @@ public final class BedrockPack {
         return a;
     }
 
+    /**
+     * 戴在頭上（ItemSkin 用隱形盔甲座顯示放好的方塊）：盔甲座站在方塊上面一格，模型往下移到方塊的位置，
+     * 模型底部對齊方塊底部（頭顱大小的模型也是放在地上的樣子）。
+     */
+    private static JsonObject headPose(double minY) {
+        JsonObject bones = new JsonObject();
+        JsonObject root = new JsonObject();
+        root.add("rotation", arr(0, 0, 0));
+        root.add("position", arr(0, HEAD_OFFSET - minY, 0));
+        root.add("scale", arr(1.03, 1.03, 1.03));
+        bones.add("itemskin", root);
+        JsonObject a = new JsonObject();
+        a.addProperty("loop", true);
+        a.add("bones", bones);
+        return a;
+    }
+
+    /** 盔甲座腳下到「下面那格方塊底部」的距離（像素，盔甲座站在方塊上面一格）。 */
+    static final double HEAD_OFFSET = -15;
+
     private static JsonObject attachable(String identifier, String key, String geo, String texPath) {
         JsonObject materials = new JsonObject();
         materials.addProperty("default", "entity_alphatest");
@@ -401,17 +428,21 @@ public final class BedrockPack {
         pre.add("v.head = c.item_slot == 'head';");
         JsonArray animate = new JsonArray();
         JsonObject third = new JsonObject();
-        third.addProperty("thirdperson", "!c.is_first_person");
+        third.addProperty("thirdperson", "!c.is_first_person && !v.head");
         JsonObject first = new JsonObject();
-        first.addProperty("firstperson", "c.is_first_person");
+        first.addProperty("firstperson", "c.is_first_person && !v.head");
+        JsonObject head = new JsonObject();
+        head.addProperty("head", "v.head");
         animate.add(third);
         animate.add(first);
+        animate.add(head);
         JsonObject scripts = new JsonObject();
         scripts.add("pre_animation", pre);
         scripts.add("animate", animate);
         JsonObject animations = new JsonObject();
         animations.addProperty("thirdperson", "animation.itemskin." + key + ".thirdperson");
         animations.addProperty("firstperson", "animation.itemskin." + key + ".firstperson");
+        animations.addProperty("head", "animation.itemskin." + key + ".head");
         JsonArray rc = new JsonArray();
         rc.add("controller.render.item_default");
         JsonObject desc = new JsonObject();
@@ -433,11 +464,17 @@ public final class BedrockPack {
     // ───────── 共用 ─────────
 
     /** 基岩版名稱：外觀 id 換成小寫英數與底線；換過字的加上雜湊避免重複（例如 my-sword 與 my_sword）。 */
+    private static final int MAX_KEY = 24;
+
     private String key(String id) {
         // 前面加 s：基岩版的 id 與 geometry 名稱不要用數字開頭（2d/xxx → s2d_xxx）
         String k = ("s" + id).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_]", "_");
         if (!k.equals(("s" + id).replace('/', '_')) || usedKeys.containsKey(k)) {
             k = k + "_" + hash(id).substring(0, 6);
+        }
+        // 基岩版的檔案路徑超過 80 字元可能讀不到（attachables/itemskin/<名稱>/<物品>.json），名稱太長時縮短
+        if (k.length() > MAX_KEY) {
+            k = k.substring(0, MAX_KEY - 7) + "_" + hash(id).substring(0, 6);
         }
         usedKeys.put(k, id);
         return k;

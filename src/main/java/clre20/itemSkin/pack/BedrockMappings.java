@@ -25,6 +25,14 @@ public final class BedrockMappings {
         return PackBuilder.NAMESPACE + ":" + key + "__" + item;
     }
 
+    /**
+     * 可以疊加又可以戴在頭上的原版物品。基岩版不支援「可堆疊的可穿戴物品」：Geyser 會照原版加上 wearable，
+     * 結果拿在手上時不用 attachable（3D 模型），只畫平面圖示。對應時拿掉 equippable 就正常；
+     * 代價是基岩版玩家不能把這些物品直接戴到頭上（黏液科技的頭顱方塊本來就不是拿來戴的）。
+     */
+    static final Set<String> STACKABLE_WEARABLES = Set.of("player_head", "zombie_head", "creeper_head",
+            "skeleton_skull", "wither_skeleton_skull", "dragon_head", "piglin_head", "carved_pumpkin");
+
     /** 結果；total 是寫入的定義數，truncated 代表超過上限、後面的沒有寫入。 */
     public record Result(byte[] json, int total, boolean truncated) {
     }
@@ -73,6 +81,11 @@ public final class BedrockMappings {
                     opt.addProperty("display_handheld", true);
                 }
                 d.add("bedrock_options", opt);
+                if (STACKABLE_WEARABLES.contains(item)) {
+                    JsonObject comp = new JsonObject();
+                    comp.add("!minecraft:equippable", new JsonObject());
+                    d.add("components", comp);
+                }
                 defs.add(d);
                 total++;
             }

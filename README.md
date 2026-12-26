@@ -17,7 +17,11 @@ ItemSkin 是 Paper 26.1 以上的物品外觀插件。把物品放進箱子介�
   * 不影響 [Item-lock](https://modrinth.com/plugin/item-lock-clre20) 的物品比對（需 Item-lock 2.4.1 以上）
 - **規則自動套用（已發出的物品一起換）**：
   * 手拿物品輸入 `/itemskin rule add <名稱> <外觀>`，這個物品就成為範本
-  * 和範本相同的物品（不比耐久、修復成本、數量）在玩家登入、打開容器、撿起、切換手持時自動換上外觀
+  * 和範本相同的物品（不比耐久、修復成本、數量）在玩家登入、打開容器、撿起、切換手持、關閉介面時自動換上外觀
+  * 地上的掉落物、物品展示框，以及黏液科技的機器介面與指南（開著時每秒更新，機器做出的成品馬上換外觀）也會換上外觀
+  * 放好的黏液科技方塊也顯示 3D 外觀（`block-display.enabled`）：Java 版用物品顯示實體、基岩版用隱形盔甲座，方塊本身不變
+  * 基岩版的掉落物、展示框也顯示 3D 模型（`bedrock-3d`）：基岩版本身只會畫平面圖示，改給基岩版玩家看隱形盔甲座戴著的模型；Java 版不受影響
+  * 頭顱類物品（`player_head` 等可堆疊又可戴的物品）在基岩版拿在手上也是 3D：Geyser 對應檔會拿掉 `equippable`（基岩版不支援可堆疊的可穿戴物品，否則只畫平面圖示）
   * 也能用 MythicMobs 物品 ID 比對（`mythic` 模式），或黏液科技物品 ID 比對（`slimefun` 模式）
   * 黏液科技自動規則：外觀檔名用 `sf.<物品ID>`（例如 `skins/2d/sf.copper_dust.png`），就自動套到那個黏液科技物品，幾百個物品不用一條條建規則
   * 規則優先：符合規則的物品一律使用規則的外觀；改規則的外觀，已套用的物品跟著換；刪除規則，規則套上的外觀會被移除
@@ -68,6 +72,7 @@ ItemSkin 是 Paper 26.1 以上的物品外觀插件。把物品放進箱子介�
 | `/itemskin rule remove <名稱>` | 刪除規則（規則套上的外觀會被移除） | 遊戲內／後台 | `itemskin.rule` | OP |
 | `/itemskin rule list [頁]` | 列出規則 | 遊戲內／後台 | `itemskin.rule` | OP |
 | `/itemskin rule scan` | 立即更新所有線上玩家的背包與終界箱 | 遊戲內／後台 | `itemskin.rule` | OP |
+| `/itemskin rule sfexport` | 把所有黏液科技物品（ID、附加插件、材質、能不能放置、目前的外觀）匯出到 `slimefun-items.csv`，用來檢查哪些物品還沒有外觀 | 遊戲內／後台 | `itemskin.rule` | OP |
 | `/itemskin reload` | 重新載入設定、訊息、外觀與規則，重建材質包 | 遊戲內／後台 | `itemskin.reload` | OP |
 | `/itemskin version` | 檢查 GitHub 新版本 | 遊戲內／後台 | `itemskin.version` | OP |
 
@@ -115,7 +120,7 @@ ItemSkin 是 Paper 26.1 以上的物品外觀插件。把物品放進箱子介�
 
 ### 5. 黏液科技物品換外觀
 - 單一物品：`/itemskin rule add sf/copper_dust 2d/my_dust slimefun:COPPER_DUST`（或手拿黏液科技物品用 `slimefun`）
-- 大量物品：`config.yml` 設 `slimefun.auto-rules: true`，把外觀命名成 `sf.<物品ID小寫>`，例如 `skins/2d/sf.copper_dust.png`、`skins/3d/sf.electric_motor/`，`/itemskin reload` 後自動套用
+- 大量物品：`config.yml` 設 `slimefun.auto-rules: true`，把外觀命名成 `sf.<物品ID小寫>`，例如 `skins/2d/sf.copper_dust.png`、`skins/3d/sf.electric_motor/`，`/itemskin reload` 後自動套用；同一個 ID 同時有 2D 與 3D 時用 3D
   * 同一個物品有手動規則時以手動規則為準；伺服器啟動完成後會再檢查一次，附加插件較晚註冊的物品也會對到
   * 比對看物品的黏液科技 ID（PDC `slimefun:slimefun_item`），黏液科技自己判斷物品、配方也是看這個 ID，所以換了外觀照樣能合成、放進機器
   * 基岩版：`sf.` 開頭的外觀只對應那個黏液科技物品實際的原版物品，不和 `bedrock.base-items` 交叉組合，幾百個外觀也不會讓對應爆量
@@ -139,7 +144,7 @@ ItemSkin 是 Paper 26.1 以上的物品外觀插件。把物品放進箱子介�
 | `apply.allow-override-other-models` | 是否允許覆蓋其他插件設定的外觀 |
 | `apply.blocked-materials` | 不能套用外觀的物品 |
 | `apply.tag-default` | 隱藏標籤預設是否開啟 |
-| `rules.enabled`、`rules.apply-on.*` | 規則開關與觸發時機（登入、開容器、撿起、切換手持） |
+| `rules.enabled`、`rules.apply-on.*` | 規則開關與觸發時機（登入、開容器、撿起、切換手持、關閉介面、掉落物、區塊載入、指定插件的介面與更新間隔） |
 | `rules.max-rules`、`rules.max-template-kb` | 規則數量與範本大小上限 |
 | `rules.removed-keep-days` | 刪除的規則保留幾天（期間內移除規則套上的外觀） |
 | `rules.storage.*` | 規則存放方式：yaml、sqlite、mysql |
@@ -181,7 +186,11 @@ ItemSkin is an item skin plugin for Paper 26.1+. Put an item into the chest GUI,
   * Does not affect [Item-lock](https://modrinth.com/plugin/item-lock-clre20) item matching (Item-lock 2.4.1+)
 - **Rules (update items already handed out)**:
   * Hold an item and run `/itemskin rule add <name> <skin>`; the item becomes the template
-  * Items identical to the template (ignoring durability, repair cost and amount) get the skin when players join, open a container, pick items up or switch hotbar slots
+  * Items identical to the template (ignoring durability, repair cost and amount) get the skin when players join, open a container, pick items up, switch hotbar slots or close a menu
+  * Dropped items, item frames, and Slimefun machine menus and the guide (refreshed every second while open, so machine output is skinned right away) are covered too
+  * Placed Slimefun blocks can show their 3D skin too (`block-display.enabled`): an item display for Java and a hidden armor stand for Bedrock; the block itself is unchanged
+  * Dropped items and item frames show the 3D model on Bedrock too (`bedrock-3d`): Bedrock only draws a flat icon there, so Bedrock players see a hidden armor stand wearing the model instead; Java is unaffected
+  * Head-type items (`player_head` and other stackable wearables) are 3D in the hand on Bedrock: the Geyser mapping removes `equippable` (Bedrock does not support stackable wearables and falls back to a flat icon)
   * MythicMobs item ID matching (`mythic` mode) and Slimefun item ID matching (`slimefun` mode) are also available
   * Slimefun auto rules: name a skin `sf.<item id>` (for example `skins/2d/sf.copper_dust.png`) and it is applied to that Slimefun item automatically, no rule needed per item
   * Rules win: matching items always use the rule's skin; changing a rule's skin updates items already skinned; removing a rule removes the skins it applied
@@ -232,6 +241,7 @@ Main command: `/itemskin`, alias `/items`.
 | `/itemskin rule remove <name>` | Remove a rule (skins it applied are removed) | Player / Console | `itemskin.rule` | OP |
 | `/itemskin rule list [page]` | List rules | Player / Console | `itemskin.rule` | OP |
 | `/itemskin rule scan` | Update all online players' inventories and ender chests now | Player / Console | `itemskin.rule` | OP |
+| `/itemskin rule sfexport` | Export every Slimefun item (ID, addon, material, placeable, current skin) to `slimefun-items.csv` to find items without a skin | Player / Console | `itemskin.rule` | OP |
 | `/itemskin reload` | Reload config, messages, skins and rules, and rebuild the pack | Player / Console | `itemskin.reload` | OP |
 | `/itemskin version` | Check GitHub for a new version | Player / Console | `itemskin.version` | OP |
 
@@ -279,7 +289,7 @@ Main command: `/itemskin`, alias `/items`.
 
 ### 5. Skin Slimefun items
 - One item: `/itemskin rule add sf/copper_dust 2d/my_dust slimefun:COPPER_DUST` (or hold a Slimefun item and use `slimefun`)
-- Many items: set `slimefun.auto-rules: true` in `config.yml` and name skins `sf.<lowercase item id>`, for example `skins/2d/sf.copper_dust.png` or `skins/3d/sf.electric_motor/`, then `/itemskin reload`
+- Many items: set `slimefun.auto-rules: true` in `config.yml` and name skins `sf.<lowercase item id>`, for example `skins/2d/sf.copper_dust.png` or `skins/3d/sf.electric_motor/`, then `/itemskin reload`; when an ID has both a 2D and a 3D skin, the 3D one is used
   * A manual rule for the same item wins; the server checks again after startup so items registered late by addons are matched too
   * Matching uses the item's Slimefun ID (PDC `slimefun:slimefun_item`), which is also what Slimefun uses for items and recipes, so skinned items still craft and go into machines
   * Bedrock: `sf.` skins are only mapped to the Slimefun item's actual vanilla item instead of every `bedrock.base-items` entry, so hundreds of skins don't blow up the mappings
@@ -303,7 +313,7 @@ Main `config.yml` options:
 | `apply.allow-override-other-models` | Allow overwriting item models set by other plugins |
 | `apply.blocked-materials` | Items that can't get a skin |
 | `apply.tag-default` | Whether the hidden tag is on by default |
-| `rules.enabled`, `rules.apply-on.*` | Rule switch and triggers (join, open container, pickup, held slot) |
+| `rules.enabled`, `rules.apply-on.*` | Rule switch and triggers (join, open container, pickup, held slot, menu close, dropped items, chunk load, plugin menus and their refresh interval) |
 | `rules.max-rules`, `rules.max-template-kb` | Rule count and template size limits |
 | `rules.removed-keep-days` | Days a removed rule is kept (skins it applied are removed during this time) |
 | `rules.storage.*` | Rule storage: yaml, sqlite, mysql |

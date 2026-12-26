@@ -15,7 +15,15 @@ import org.bukkit.entity.minecart.StorageMinecart;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Item;
+import org.bukkit.entity.ItemFrame;
 import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.entity.ItemSpawnEvent;
+import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.world.EntitiesLoadEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerItemHeldEvent;
@@ -59,7 +67,9 @@ import java.util.function.Consumer;
 /**
  * 規則自動套用：符合規則的物品一律換成規則的外觀（規則優先，會覆蓋手動套的外觀）。
  * <ul>
- *   <li>觸發：玩家登入（背包、終界箱）、打開容器（容器與自己的背包）、撿起物品（下一 tick 檢查背包）、切換手持格。</li>
+ *   <li>觸發：玩家登入（背包、終界箱）、打開容器（容器與自己的背包）、撿起物品（下一 tick 檢查背包）、切換手持格、
+ *   關閉介面（自己的背包）、物品掉到地上、區塊載入（地上的物品與物品展示框）、打開指定插件的介面（例如黏液科技的機器，
+ *   開著時定時更新）。</li>
  *   <li>物品上寫入規則標記 itemskin:rule = 名稱:版本；已是最新的物品只比對標記，不重新比對範本。</li>
  *   <li>規則被刪除或範本改變後，原本由規則套上的外觀在物品被碰到時移除。手動套的外觀沒有標記，不受影響。</li>
  *   <li>先用「這種材質有沒有規則」快速過濾，沒有規則的物品不讀取 ItemMeta。</li>
@@ -98,6 +108,9 @@ public final class RuleService implements Listener {
     /** 開箱觸發的冷卻（UUID → 下次可處理的時間），避免狂開關箱子讓伺服器重複比對；離線時移除。 */
     private final Map<UUID, Long> openCooldown = new HashMap<>();
     private static final long OPEN_COOLDOWN_MS = 500L;
+    /** 開著指定插件介面的玩家（定時更新介面內容）。 */
+    private final Set<UUID> menuViewers = new HashSet<>();
+    private BukkitTask menuTask;
 
     private RuleStorage storage;
     /** 實際使用的存放方式（驅動不存在而改用 yaml 時與設定不同）。 */
@@ -265,6 +278,7 @@ public final class RuleService implements Listener {
     }
 
     public void shutdown() {
+        stopTasks();
         io.shutdown();
         try {
             // 等待尚未寫完的規則（最多 5 秒）
@@ -377,8 +391,9 @@ public final class RuleService implements Listener {
         for (String name : listNames(base.resolve("2d"), prefix, true)) {
             skins.put(name, "2d/" + name);
         }
+        // 同一個 ID 同時有 2D 與 3D 外觀時用 3D（例如方塊類物品另外做了立體模型）
         for (String name : listNames(base.resolve("3d"), prefix, false)) {
-            skins.putIfAbsent(name, "3d/" + name);
+            skins.put(name, "3d/" + name);
         }
         if (skins.isEmpty()) {
             return List.of();
@@ -810,6 +825,21 @@ public final class RuleService implements Listener {
                 || (top.getType() == InventoryType.ENDER_CHEST && holder == viewer);
         if (container) {
             processInventory(top);
+        } else if (pluginMenu(holder)) {
+            processInventory(top);
+            menuViewers.add(viewer.getUniqueId());
+            startMenuTask();
+        } else if (holder == null && slimefunMenus()) {
+            // 黏液科技的介面打開後才記錄，下一 tick 再判斷
+            UUID id = viewer.getUniqueId();
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                Player p = Bukkit.getPlayer(id);
+                if (p != null && active() && p.getOpenInventory().getTopInventory() == top && slimefun.isMenu(id, top)) {
+                    processInventory(top);
+                    menuViewers.add(id);
+                    startMenuTask();
+                }
+            });
         }
         if (viewer instanceof Player p) {
             processInventory(p.getInventory());
@@ -855,6 +885,183 @@ public final class RuleService implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         pendingScan.remove(event.getPlayer().getUniqueId());
         openCooldown.remove(event.getPlayer().getUniqueId());
+        menuViewers.remove(event.getPlayer().getUniqueId());
+    }
+
+    /** 關閉任何介面：更新自己的背包（例如從黏液科技指南或其他插件介面拿到的物品）。 */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onClose(InventoryCloseEvent event) {
+        UUID id = event.getPlayer().getUniqueId();
+        menuViewers.remove(id);
+        if (!active() || !plugin.config().ruleApplyOnClose()) {
+            return;
+        }
+        // 下一 tick 才處理：關閉時被放回背包的游標物品那時才在背包裡
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            Player p = Bukkit.getPlayer(id);
+            if (p != null && active()) {
+                processInventory(p.getInventory());
+            }
+        });
+    }
+
+    /** 物品掉到地上（丟出、方塊或生物掉落、機器吐出）：掉落物直接換外觀，撿起來時能和背包裡的同種物品疊在一起。 */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onItemSpawn(ItemSpawnEvent event) {
+        if (!active() || !plugin.config().ruleApplyOnDrop()) {
+            return;
+        }
+        processEntity(event.getEntity());
+    }
+
+    /** 區塊載入：地上的物品與物品展示框。 */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onEntitiesLoad(EntitiesLoadEvent event) {
+        if (!active() || !plugin.config().ruleApplyOnEntitiesLoad()) {
+            return;
+        }
+        for (Entity e : event.getEntities()) {
+            processEntity(e);
+        }
+    }
+
+    private void processEntity(Entity e) {
+        if (e instanceof Item drop) {
+            ItemStack item = drop.getItemStack();
+            if (process(item)) {
+                drop.setItemStack(item);
+            }
+        } else if (e instanceof ItemFrame frame) {
+            ItemStack item = frame.getItem();
+            if (process(item)) {
+                frame.setItem(item, false);
+            }
+        }
+    }
+
+    /** 設定的 plugin-menus 有沒有黏液科技（它的介面沒有 InventoryHolder，要另外判斷）。 */
+    private boolean slimefunMenus() {
+        for (String n : plugin.config().ruleApplyOnPluginMenus()) {
+            if (n.equalsIgnoreCase("Slimefun")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 介面是不是設定裡指定的插件建立的（例如黏液科技的機器、指南）。 */
+    private boolean pluginMenu(InventoryHolder holder) {
+        List<String> names = plugin.config().ruleApplyOnPluginMenus();
+        if (holder == null || names.isEmpty()) {
+            return false;
+        }
+        String owner;
+        try {
+            owner = JavaPlugin.getProvidingPlugin(holder.getClass()).getName();
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return false;
+        }
+        for (String n : names) {
+            if (n.equalsIgnoreCase(owner)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 開著指定插件介面時定時更新介面內容（機器做出的成品、其他人放進去的物品）。沒人開著時停止。 */
+    private void startMenuTask() {
+        int ticks = plugin.config().ruleMenuRefreshTicks();
+        if (menuTask != null || ticks <= 0) {
+            return;
+        }
+        menuTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+            if (menuViewers.isEmpty() || !active()) {
+                menuViewers.clear();
+                menuTask.cancel();
+                menuTask = null;
+                return;
+            }
+            Set<Inventory> done = new HashSet<>();
+            menuViewers.removeIf(id -> {
+                Player p = Bukkit.getPlayer(id);
+                if (p == null) {
+                    return true;
+                }
+                Inventory top = p.getOpenInventory().getTopInventory();
+                if (!pluginMenu(top.getHolder(false)) && !(slimefunMenus() && slimefun.isMenu(id, top))) {
+                    return true;
+                }
+                if (done.add(top)) {
+                    processInventory(top);
+                }
+                return false;
+            });
+        }, ticks, ticks);
+    }
+
+    /**
+     * 匯出所有黏液科技物品與目前套用的外觀到 plugins/ItemSkin/slimefun-items.csv。
+     *
+     * @return {物品數, 沒有外觀的數量}；黏液科技沒在執行時回傳 null
+     */
+    public int[] exportSlimefun() throws IOException {
+        List<SlimefunHook.Entry> all = slimefun.all();
+        if (all == null) {
+            return null;
+        }
+        Map<String, String> skinById = new HashMap<>();
+        // 手動規則優先，與實際套用的順序相同
+        for (Rule r : autoRules) {
+            if (r.externalId() != null) {
+                skinById.put(r.externalId().toUpperCase(Locale.ROOT), r.skinId());
+            }
+        }
+        for (Rule r : snap.all().values()) {
+            if (!r.removed() && r.mode() == RuleMode.SLIMEFUN && r.externalId() != null) {
+                skinById.put(r.externalId().toUpperCase(Locale.ROOT), r.skinId());
+            }
+        }
+        StringBuilder sb = new StringBuilder("id,addon,material,placeable,disabled,skin\n");
+        int missing = 0;
+        for (SlimefunHook.Entry e : all) {
+            String skin = skinById.getOrDefault(e.id().toUpperCase(Locale.ROOT), "");
+            if (skin.isEmpty() && !e.id().startsWith("_UI_")) {
+                missing++;
+            }
+            sb.append(e.id()).append(',').append(e.addon()).append(',').append(e.material().name().toLowerCase(Locale.ROOT))
+                    .append(',').append(e.placeable()).append(',').append(e.disabled()).append(',').append(skin).append('\n');
+        }
+        Files.writeString(plugin.getDataFolder().toPath().resolve("slimefun-items.csv"), sb.toString(), StandardCharsets.UTF_8);
+        return new int[]{all.size(), missing};
+    }
+
+    /** 黏液科技 ID 目前對應的外觀 id（手動規則優先，再來是自動規則）；沒有時回傳 null。 */
+    public String skinForSlimefun(String id) {
+        if (id == null) {
+            return null;
+        }
+        String up = id.toUpperCase(Locale.ROOT);
+        for (Rule r : snap.all().values()) {
+            if (!r.removed() && r.mode() == RuleMode.SLIMEFUN && up.equalsIgnoreCase(r.externalId())) {
+                return r.skinId();
+            }
+        }
+        for (Rule r : autoRules) {
+            if (up.equalsIgnoreCase(r.externalId())) {
+                return r.skinId();
+            }
+        }
+        return null;
+    }
+
+    /** 停用插件時呼叫。 */
+    public void stopTasks() {
+        if (menuTask != null) {
+            menuTask.cancel();
+            menuTask = null;
+        }
+        menuViewers.clear();
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

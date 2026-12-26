@@ -26,7 +26,7 @@ import java.util.function.Consumer;
  */
 final class RuleCommand {
 
-    private static final String[] ACTIONS = {"add", "skin", "remove", "list", "scan"};
+    private static final String[] ACTIONS = {"add", "skin", "remove", "list", "scan", "sfexport"};
     private static final int PAGE_SIZE = 10;
     private static final int MAX_ARG = 600;
     /** 黏液科技物品 ID：英文、數字、底線、減號。 */
@@ -62,6 +62,18 @@ final class RuleCommand {
             case "scan" -> {
                 int changed = rules.scanOnline();
                 plugin.messages().send(sender, "rule.scanned", "count", changed);
+            }
+            case "sfexport" -> {
+                try {
+                    int[] r = rules.exportSlimefun();
+                    if (r == null) {
+                        plugin.messages().send(sender, "rule.no-slimefun");
+                    } else {
+                        plugin.messages().send(sender, "rule.sf-exported", "count", r[0], "missing", r[1]);
+                    }
+                } catch (java.io.IOException e) {
+                    plugin.messages().send(sender, "rule.sf-export-failed", "error", e.getMessage());
+                }
             }
             default -> usage(sender, label);
         }

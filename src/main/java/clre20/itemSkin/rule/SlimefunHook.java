@@ -87,10 +87,171 @@ public final class SlimefunHook {
         }
     }
 
+    private java.lang.reflect.Field menusField;
+    private Method toInventory;
+    private boolean menusResolved;
+
+    /**
+     * 玩家開著的是不是黏液科技的介面（機器、指南、附加插件的介面）。
+     * 黏液科技的介面沒有 InventoryHolder，改看它自己記錄的「玩家 → 開著的選單」（打開後才寫入，要晚一 tick 檢查）。
+     */
+    public boolean isMenu(java.util.UUID player, org.bukkit.inventory.Inventory top) {
+        if (top == null || !available() || !resolveMenus()) {
+            return false;
+        }
+        try {
+            Object menu = ((java.util.Map<?, ?>) menusField.get(null)).get(player);
+            return menu != null && toInventory.invoke(menu) == top;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    private boolean resolveMenus() {
+        if (menusResolved) {
+            return menusField != null;
+        }
+        menusResolved = true;
+        try {
+            ClassLoader cl = Bukkit.getPluginManager().getPlugin("Slimefun").getClass().getClassLoader();
+            Class<?> listener = Class.forName("me.mrCookieSlime.CSCoreLibPlugin.general.Inventory.MenuListener", true, cl);
+            Class<?> chestMenu = Class.forName("me.mrCookieSlime.CSCoreLibPlugin.general.Inventory.ChestMenu", true, cl);
+            menusField = listener.getDeclaredField("menus");
+            menusField.setAccessible(true);
+            toInventory = chestMenu.getMethod("toInventory");
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            menusField = null;
+            toInventory = null;
+            return false;
+        }
+    }
+
+    private Method checkId;
+    private Method rawStorage;
+    private boolean storageResolved;
+
+    /** 這個位置放的黏液科技方塊 ID；不是黏液科技方塊時回傳 null。 */
+    public String idAt(org.bukkit.Location loc) {
+        if (loc == null || !available() || !resolveStorage()) {
+            return null;
+        }
+        try {
+            return (String) checkId.invoke(null, loc);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** 世界裡所有黏液科技方塊的位置（複製一份，可放心走訪）；失敗時回傳空清單。 */
+    public java.util.List<org.bukkit.Location> locations(org.bukkit.World world) {
+        if (world == null || !available() || !resolveStorage()) {
+            return java.util.List.of();
+        }
+        try {
+            java.util.Map<?, ?> map = (java.util.Map<?, ?>) rawStorage.invoke(null, world);
+            java.util.List<org.bukkit.Location> out = new java.util.ArrayList<>(map.size());
+            for (Object k : map.keySet().toArray()) {
+                if (k instanceof org.bukkit.Location l) {
+                    out.add(l);
+                }
+            }
+            return out;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return java.util.List.of();
+        }
+    }
+
+    private boolean resolveStorage() {
+        if (storageResolved) {
+            return checkId != null;
+        }
+        storageResolved = true;
+        try {
+            ClassLoader cl = Bukkit.getPluginManager().getPlugin("Slimefun").getClass().getClassLoader();
+            Class<?> bs = Class.forName("me.mrCookieSlime.Slimefun.api.BlockStorage", true, cl);
+            checkId = bs.getMethod("checkID", org.bukkit.Location.class);
+            rawStorage = bs.getMethod("getRawStorage", org.bukkit.World.class);
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            checkId = null;
+            rawStorage = null;
+            return false;
+        }
+    }
+
+    /** 黏液科技物品原本的樣子（複製一份）；找不到時回傳 null。 */
+    public ItemStack originalItem(String id) {
+        if (id == null || !available() || !resolve()) {
+            return null;
+        }
+        try {
+            Object sf = getById.invoke(null, id.toUpperCase(Locale.ROOT));
+            Object stack = sf == null ? null : getItem.invoke(sf);
+            return stack instanceof ItemStack is && !is.isEmpty() ? is.clone() : null;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** 一個已註冊的黏液科技物品。 */
+    public record Entry(String id, String addon, Material material, boolean placeable, boolean disabled) {
+    }
+
+    /**
+     * 列出所有已註冊的黏液科技物品（含附加插件）。可放置 = 原版材質是方塊（含頭顱）且沒有標記成不可放置。
+     *
+     * @return 黏液科技沒在執行或 API 不相容時回傳 null
+     */
+    public java.util.List<Entry> all() {
+        if (!available()) {
+            return null;
+        }
+        try {
+            ClassLoader cl = Bukkit.getPluginManager().getPlugin("Slimefun").getClass().getClassLoader();
+            Class<?> main = Class.forName("io.github.thebusybiscuit.slimefun4.implementation.Slimefun", true, cl);
+            Class<?> notPlaceable = Class.forName("io.github.thebusybiscuit.slimefun4.core.attributes.NotPlaceable", true, cl);
+            Object registry = main.getMethod("getRegistry").invoke(null);
+            java.util.List<?> items = (java.util.List<?>) registry.getClass().getMethod("getAllSlimefunItems").invoke(registry);
+            java.util.List<Entry> out = new java.util.ArrayList<>(items.size());
+            for (Object sf : items) {
+                Class<?> c = sf.getClass();
+                String id = (String) c.getMethod("getId").invoke(sf);
+                Object stack = c.getMethod("getItem").invoke(sf);
+                Material m = stack instanceof ItemStack is && !is.isEmpty() ? is.getType() : Material.AIR;
+                String addon = "?";
+                try {
+                    Object a = c.getMethod("getAddon").invoke(sf);
+                    Object jp = a.getClass().getMethod("getJavaPlugin").invoke(a);
+                    addon = ((Plugin) jp).getName();
+                } catch (ReflectiveOperationException | RuntimeException ignored) {
+                    // 舊版沒有 getAddon 時顯示 ?
+                }
+                boolean disabled = false;
+                try {
+                    disabled = (Boolean) c.getMethod("isDisabled").invoke(sf);
+                } catch (ReflectiveOperationException | RuntimeException ignored) {
+                    // 沒有這個方法時當作啟用
+                }
+                boolean placeable = m.isBlock() && m != Material.AIR && !notPlaceable.isInstance(sf);
+                out.add(new Entry(id, addon, m, placeable, disabled));
+            }
+            return out;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            return null;
+        }
+    }
+
     /** 黏液科技重新載入或關閉時重新取得方法。 */
     public void reset() {
         resolved = false;
         getById = null;
         getItem = null;
+        menusResolved = false;
+        storageResolved = false;
+        checkId = null;
+        rawStorage = null;
+        menusField = null;
+        toInventory = null;
     }
 }

@@ -24,6 +24,8 @@ public final class ItemSkin extends JavaPlugin {
     private RuleService rules;
     private UpdateChecker updates;
     private UpdateNotifier updateNotifier;
+    private clre20.itemSkin.display.BlockDisplayService blockDisplays;
+    private clre20.itemSkin.display.EntityDisplayService entityDisplays;
 
     @Override
     public void onEnable() {
@@ -38,11 +40,15 @@ public final class ItemSkin extends JavaPlugin {
         rules = new RuleService(this);
         updates = new UpdateChecker(getPluginMeta().getVersion());
         updateNotifier = new UpdateNotifier(this);
+        blockDisplays = new clre20.itemSkin.display.BlockDisplayService(this);
+        entityDisplays = new clre20.itemSkin.display.EntityDisplayService(this);
 
         getServer().getPluginManager().registerEvents(packs, this);
         getServer().getPluginManager().registerEvents(gui, this);
         getServer().getPluginManager().registerEvents(rules, this);
         getServer().getPluginManager().registerEvents(updateNotifier, this);
+        getServer().getPluginManager().registerEvents(blockDisplays, this);
+        getServer().getPluginManager().registerEvents(entityDisplays, this);
 
         PluginCommand command = getCommand("itemskin");
         if (command != null) {
@@ -51,6 +57,11 @@ public final class ItemSkin extends JavaPlugin {
             command.setTabCompleter(executor);
         }
 
+        // 排程在伺服器啟動完成後才執行：黏液科技的方塊資料與附加插件的物品那時都已載入
+        getServer().getScheduler().runTaskLater(this, () -> {
+            blockDisplays.start();
+            entityDisplays.start();
+        }, 100L);
         packs.connectHost();
         packs.rebuild(null);
         rules.reload(count -> {
@@ -69,6 +80,12 @@ public final class ItemSkin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (blockDisplays != null) {
+            blockDisplays.stop();
+        }
+        if (entityDisplays != null) {
+            entityDisplays.stop();
+        }
         if (gui != null) {
             gui.shutdown();
         }
@@ -122,6 +139,14 @@ public final class ItemSkin extends JavaPlugin {
 
     public RuleService rules() {
         return rules;
+    }
+
+    public clre20.itemSkin.display.BlockDisplayService blockDisplays() {
+        return blockDisplays;
+    }
+
+    public clre20.itemSkin.display.EntityDisplayService entityDisplays() {
+        return entityDisplays;
     }
 
     public UpdateChecker updates() {
