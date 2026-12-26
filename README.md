@@ -19,6 +19,7 @@ ItemSkin 是 Paper 26.1 以上的物品外觀插件。把物品放進箱子介�
   * 手拿物品輸入 `/itemskin rule add <名稱> <外觀>`，這個物品就成為範本
   * 和範本相同的物品（不比耐久、修復成本、數量）在玩家登入、打開容器、撿起、切換手持、關閉介面時自動換上外觀
   * 地上的掉落物、物品展示框，以及黏液科技的機器介面與指南（開著時每秒更新，機器做出的成品馬上換外觀）也會換上外觀
+  * 支援 [CustomDisc](https://github.com/clre20/CustomDisc)：唱片與號角在 CustomDisc 裡選的外觀（`cd.` 開頭的外觀）由 ItemSkin 套用，Java 版與基岩版都看得到；基岩版的 `cd.` 外觀只對應唱片與山羊角，換了外觀的號角在基岩版也會顯示山羊角的冷卻
   * 放好的黏液科技方塊也顯示 3D 外觀（`block-display.enabled`）：Java 版用物品顯示實體、基岩版用隱形盔甲座，方塊本身不變
     - 會自己變色的方塊（彩虹羊毛、玻璃、陶土等，含節日版）不蓋外觀，保留變色；機器人移動、爆炸後外觀馬上跟著更新
   * 基岩版的掉落物、展示框也顯示 3D 模型（`bedrock-3d`）：基岩版本身只會畫平面圖示，改給基岩版玩家看隱形盔甲座戴著的模型；Java 版不受影響
@@ -189,6 +190,7 @@ ItemSkin is an item skin plugin for Paper 26.1+. Put an item into the chest GUI,
   * Hold an item and run `/itemskin rule add <name> <skin>`; the item becomes the template
   * Items identical to the template (ignoring durability, repair cost and amount) get the skin when players join, open a container, pick items up, switch hotbar slots or close a menu
   * Dropped items, item frames, and Slimefun machine menus and the guide (refreshed every second while open, so machine output is skinned right away) are covered too
+  * [CustomDisc](https://github.com/clre20/CustomDisc) support: the look chosen for a disc or horn in CustomDisc (skins starting with `cd.`) is applied by ItemSkin on Java and Bedrock; on Bedrock, `cd.` skins are mapped only to music discs and goat horns, and skinned horns show the goat horn cooldown
   * Placed Slimefun blocks can show their 3D skin too (`block-display.enabled`): an item display for Java and a hidden armor stand for Bedrock; the block itself is unchanged
     - Color-cycling blocks (rainbow wool, glass, clay and their seasonal versions) keep their vanilla look so the colors still change; the skin follows moving androids and disappears right away after explosions
   * Dropped items and item frames show the 3D model on Bedrock too (`bedrock-3d`): Bedrock only draws a flat icon there, so Bedrock players see a hidden armor stand wearing the model instead; Java is unaffected

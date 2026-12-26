@@ -281,6 +281,11 @@ public final class BlockDisplayService implements Listener {
         // 頭顱的外層（帽子層）比頭大一圈（每邊 0.25 像素），有畫外層的頭顱會從模型裡透出來：頭顱用 1.07 倍蓋過外層
         boolean head = type == Material.PLAYER_HEAD || type == Material.PLAYER_WALL_HEAD;
         float scale = head ? 1.07f : 1.01f;
+        if (!head) {
+            // 放大是以方塊中心為準：比半格矮的模型（太陽能板、全息投影機）放大後頂面反而往下，會被原本的方塊蓋住。
+            // 改成以方塊底部為準放大（底部往下 0.002 格），每個面都會比原本的方塊稍微大一點
+            shift.add(0, (scale - 1) * 0.5f - 0.002f, 0);
+        }
         Location center = key.clone().add(0.5, 0.5, 0.5);
         ItemDisplay java = key.getWorld().spawn(center, ItemDisplay.class, d -> {
             d.setPersistent(false);

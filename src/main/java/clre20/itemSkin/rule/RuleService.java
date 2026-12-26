@@ -254,6 +254,10 @@ public final class RuleService implements Listener {
             byMaterial.computeIfAbsent(m, k -> new ArrayList<>()).add(a);
             byMarker.put(a.marker(), a);
         }
+        // CustomDisc 的唱片與號角：外觀由 CustomDisc 的設定決定（物品上的 customdisc:skin）
+        if (CustomDiscSkins.available()) {
+            watched.addAll(CustomDiscSkins.MATERIALS);
+        }
         snap = new Snapshot(Collections.unmodifiableMap(all), byMaterial, byMarker, watched);
     }
 
@@ -724,6 +728,28 @@ public final class RuleService implements Listener {
             return false;
         }
         String marker = plugin.items().ruleMarker(meta);
+        // CustomDisc 指定的外觀優先；拿掉指定後移除 CustomDisc 套上的外觀
+        String cdSkin = CustomDiscSkins.MATERIALS.contains(type) ? CustomDiscSkins.skinOf(meta) : null;
+        if (cdSkin != null) {
+            Skin skin = plugin.packs().library().get(cdSkin);
+            if (skin == null) {
+                return false;
+            }
+            String cdMarker = CustomDiscSkins.MARKER_PREFIX + skin.id();
+            NamespacedKey model = plugin.items().modelKey(skin, type, false);
+            if (cdMarker.equals(marker) && model.equals(meta.getItemModel())) {
+                return false;
+            }
+            plugin.items().applyRule(meta, model, skin.id(), cdMarker, plugin.config().tagDefault());
+            item.setItemMeta(meta);
+            plugin.bedrockItems().note(type);
+            return true;
+        }
+        if (marker != null && marker.startsWith(CustomDiscSkins.MARKER_PREFIX)) {
+            plugin.items().stripRule(meta);
+            item.setItemMeta(meta);
+            return true;
+        }
         Active match = null;
         if (marker != null) {
             Active a = s.byMarker().get(marker);
@@ -844,6 +870,31 @@ public final class RuleService implements Listener {
         if (viewer instanceof Player p) {
             processInventory(p.getInventory());
         }
+    }
+
+    /**
+     * CustomDisc 的唱片／號角：/cd give、編輯後自動更新等直接放進背包的物品沒有其他事件，
+     * 背包格子一變就檢查那一格（只處理帶有 customdisc:skin 或 CustomDisc 標記的物品）。
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onSlotChange(io.papermc.paper.event.player.PlayerInventorySlotChangeEvent event) {
+        ItemStack now = event.getNewItemStack();
+        if (!active() || now.isEmpty() || !CustomDiscSkins.MATERIALS.contains(now.getType())) {
+            return;
+        }
+        ItemMeta meta = now.getItemMeta();
+        String marker = plugin.items().ruleMarker(meta);
+        if (CustomDiscSkins.skinOf(meta) == null && (marker == null || !marker.startsWith(CustomDiscSkins.MARKER_PREFIX))) {
+            return;
+        }
+        Player player = event.getPlayer();
+        int slot = event.getSlot();
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            ItemStack cur = player.getInventory().getItem(slot);
+            if (cur != null && process(cur)) {
+                player.getInventory().setItem(slot, cur);
+            }
+        });
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

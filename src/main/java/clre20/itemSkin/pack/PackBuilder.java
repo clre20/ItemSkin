@@ -70,6 +70,17 @@ public final class PackBuilder {
         /** 這個外觀要對應的物品（items 的子集合，保持排序）。 */
         public List<String> itemsFor(String skinId) {
             String name = skinId.length() > 3 ? skinId.substring(3) : "";
+            // CustomDisc 用的外觀（cd.）：只對應唱片與號角
+            if (name.startsWith(clre20.itemSkin.rule.CustomDiscSkins.SKIN_PREFIX)) {
+                List<String> out = new java.util.ArrayList<>();
+                for (org.bukkit.Material m : clre20.itemSkin.rule.CustomDiscSkins.MATERIALS) {
+                    String id = m.getKey().getKey();
+                    if (items.contains(id)) {
+                        out.add(id);
+                    }
+                }
+                return out;
+            }
             if (pinPrefix.isEmpty() || !name.startsWith(pinPrefix)) {
                 return items;
             }

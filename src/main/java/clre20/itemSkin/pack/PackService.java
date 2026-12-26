@@ -168,7 +168,17 @@ public final class PackService implements Listener {
         if (!c.bedrockEnabled()) {
             return PackBuilder.Bedrock.DISABLED;
         }
-        java.util.List<String> items = plugin.bedrockItems().snapshot();
+        java.util.List<String> items = new java.util.ArrayList<>(plugin.bedrockItems().snapshot());
+        // 有 CustomDisc 時，唱片與號角一定要對應（cd. 外觀只對應這些物品）
+        if (clre20.itemSkin.rule.CustomDiscSkins.available()) {
+            for (org.bukkit.Material m : clre20.itemSkin.rule.CustomDiscSkins.MATERIALS) {
+                String id = m.getKey().getKey();
+                if (!items.contains(id)) {
+                    items.add(id);
+                }
+            }
+            java.util.Collections.sort(items);
+        }
         java.util.Set<String> tools = new java.util.HashSet<>();
         for (String id : items) {
             org.bukkit.Material m = org.bukkit.Material.matchMaterial(id);

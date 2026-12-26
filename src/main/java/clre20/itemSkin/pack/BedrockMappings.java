@@ -86,6 +86,16 @@ public final class BedrockMappings {
                     comp.add("!minecraft:equippable", new JsonObject());
                     d.add("components", comp);
                 }
+                if (item.equals("goat_horn")) {
+                    // 基岩版的冷卻是看物品的冷卻類別：自訂物品沒有類別就不會顯示山羊角的冷卻。
+                    // 給它自己的類別 itemskin:goat_horn，伺服器在山羊角冷卻時同步送這個類別（HornCooldownSync）
+                    JsonObject comp = new JsonObject();
+                    JsonObject cd = new JsonObject();
+                    cd.addProperty("seconds", 7.0);
+                    cd.addProperty("cooldown_group", "itemskin:goat_horn");
+                    comp.add("minecraft:use_cooldown", cd);
+                    d.add("components", comp);
+                }
                 defs.add(d);
                 total++;
             }

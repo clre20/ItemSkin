@@ -48,6 +48,7 @@ public final class ItemSkin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(rules, this);
         getServer().getPluginManager().registerEvents(updateNotifier, this);
         getServer().getPluginManager().registerEvents(blockDisplays, this);
+        getServer().getPluginManager().registerEvents(new clre20.itemSkin.display.HornCooldownSync(this), this);
         getServer().getPluginManager().registerEvents(entityDisplays, this);
 
         PluginCommand command = getCommand("itemskin");
