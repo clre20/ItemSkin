@@ -127,6 +127,8 @@ public final class PackBuilder {
     private final List<Skin> skins = new ArrayList<>();
     private final List<BedrockPack.Source2d> bedrock2d = new ArrayList<>();
     private final List<BedrockPack.Source3d> bedrock3d = new ArrayList<>();
+    /** 盔甲穿戴外觀：外觀名稱 → 64×32 盔甲貼圖（skins/armor/&lt;名稱&gt;.png）。 */
+    private final TreeMap<String, byte[]> armor = new TreeMap<>();
     private long totalRead;
 
     private PackBuilder(Settings settings) {
@@ -141,11 +143,13 @@ public final class PackBuilder {
         try {
             Files.createDirectories(s.skinsDir().resolve("2d"));
             Files.createDirectories(s.skinsDir().resolve("3d"));
+            Files.createDirectories(s.skinsDir().resolve("armor"));
         } catch (IOException e) {
             return new Result(SkinLibrary.EMPTY, null, null, skipped, "pack-build-failed", new Object[]{"error", e.getMessage()});
         }
         load2d(s.skinsDir().resolve("2d"));
         load3d(s.skinsDir().resolve("3d"));
+        loadArmor(s.skinsDir().resolve("armor"));
 
         files.put("pack.mcmeta", packMeta());
         byte[] zip;
@@ -154,7 +158,7 @@ public final class PackBuilder {
         } catch (IOException e) {
             return new Result(SkinLibrary.EMPTY, null, null, skipped, "pack-build-failed", new Object[]{"error", e.getMessage()});
         }
-        SkinLibrary library = new SkinLibrary(skins);
+        SkinLibrary library = new SkinLibrary(skins, armor.keySet());
         if (zip.length > s.maxPackBytes()) {
             return new Result(library, null, null, skipped, "pack-too-large",
                     new Object[]{"size", size(zip.length), "max", size(s.maxPackBytes())});
@@ -171,7 +175,7 @@ public final class PackBuilder {
         }
         BedrockPack.Result pack;
         try {
-            pack = BedrockPack.build(bedrock2d, bedrock3d, b.generate3d(), b::itemsFor, s.description());
+            pack = BedrockPack.build(bedrock2d, bedrock3d, armor, b.generate3d(), b::itemsFor, s.description());
         } catch (IOException | RuntimeException e) {
             return new BedrockResult(null, List.of(), b.items().size(), 0, false, false, false, shortError(e));
         }
@@ -255,6 +259,53 @@ public final class PackBuilder {
             files.put("assets/itemskin/items/2d_handheld/" + name + ".json", itemDefinition("item/2d_handheld/" + name));
             skins.add(new Skin(SkinType.TWO_D, name));
             bedrock2d.add(new BedrockPack.Source2d(name, png, mcmeta != null));
+        }
+    }
+
+    // ───────── 盔甲穿戴外觀 ─────────
+
+    /**
+     * skins/armor/&lt;名稱&gt;.png：和同名外觀一起用，穿在身上時顯示。格式同原版盔甲貼圖（64×32，或等比例放大）；
+     * 頭盔、胸甲、靴子用的是頭／身體／手臂／腿的部分，護腿用的是腰與腿的部分（和原版的兩層貼圖相同）。
+     */
+    private void loadArmor(Path dir) {
+        Map<String, Path> found = new TreeMap<>();
+        for (Path p : list(dir)) {
+            String file = p.getFileName().toString();
+            if (file.toLowerCase(Locale.ROOT).endsWith(".png") && Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS)) {
+                found.putIfAbsent(file.substring(0, file.length() - 4).toLowerCase(Locale.ROOT), p);
+            }
+        }
+        for (Map.Entry<String, Path> e : found.entrySet()) {
+            String name = e.getKey();
+            String id = "armor/" + name;
+            if (!NAME.matcher(name).matches()) {
+                skip(id, "reason-bad-name");
+                continue;
+            }
+            byte[] png = readPng(id, e.getValue());
+            if (png == null) {
+                continue;
+            }
+            long w = readInt(png, 16);
+            long h = readInt(png, 20);
+            if (w != h * 2 || w % 64 != 0) {
+                skip(id, "reason-armor-size", "width", w, "height", h);
+                continue;
+            }
+            files.put("assets/itemskin/textures/entity/equipment/humanoid/" + name + ".png", png);
+            files.put("assets/itemskin/textures/entity/equipment/humanoid_leggings/" + name + ".png", png);
+            JsonObject layer = new JsonObject();
+            layer.addProperty("texture", NAMESPACE + ":" + name);
+            JsonArray one = new JsonArray();
+            one.add(layer);
+            JsonObject layers = new JsonObject();
+            layers.add("humanoid", one);
+            layers.add("humanoid_leggings", one.deepCopy());
+            JsonObject root = new JsonObject();
+            root.add("layers", layers);
+            files.put("assets/itemskin/equipment/" + name + ".json", GSON.toJson(root).getBytes(StandardCharsets.UTF_8));
+            armor.put(name, png);
         }
     }
 

@@ -177,6 +177,7 @@ public final class ItemSkinCommand implements TabExecutor {
                     "skins", r.library().size(),
                     "count2d", r.library().count(SkinType.TWO_D),
                     "count3d", r.library().count(SkinType.THREE_D),
+                    "armor", r.library().armorCount(),
                     "skipped", r.skipped().size(),
                     "size", r.zip() == null ? "-" : PackBuilder.size(r.zip().length));
             PackBuilder.BedrockResult b = r.bedrock();

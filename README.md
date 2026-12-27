@@ -17,13 +17,15 @@ ItemSkin 是 Paper 26.1 以上的物品外觀插件。把物品放進箱子介�
   * 不影響 [Item-lock](https://modrinth.com/plugin/item-lock-clre20) 的物品比對（需 Item-lock 2.4.1 以上）
 - **規則自動套用（已發出的物品一起換）**：
   * 手拿物品輸入 `/itemskin rule add <名稱> <外觀>`，這個物品就成為範本
-  * 和範本相同的物品（不比耐久、修復成本、數量）在玩家登入、打開容器、撿起、切換手持、關閉介面時自動換上外觀
+  * 和範本相同的物品（不比耐久、修復成本、數量）在玩家登入、打開容器、撿起、切換手持、關閉介面時自動換上外觀；指令、商店、禮包等直接放進背包的物品一進背包就換上
   * 地上的掉落物、物品展示框，以及黏液科技的機器介面與指南（開著時每秒更新，機器做出的成品馬上換外觀）也會換上外觀
   * 支援 [CustomDisc](https://github.com/clre20/CustomDisc)：唱片與號角在 CustomDisc 裡選的外觀（`cd.` 開頭的外觀）由 ItemSkin 套用，Java 版與基岩版都看得到；基岩版的 `cd.` 外觀只對應唱片與山羊角，換了外觀的號角在基岩版也會顯示山羊角的冷卻
   * 放好的黏液科技方塊也顯示 3D 外觀（`block-display.enabled`）：Java 版用物品顯示實體、基岩版用隱形盔甲座，方塊本身不變
     - 會自己變色的方塊（彩虹羊毛、玻璃、陶土等，含節日版）不蓋外觀，保留變色；機器人移動、爆炸後外觀馬上跟著更新
   * 基岩版的掉落物、展示框也顯示 3D 模型（`bedrock-3d`）：基岩版本身只會畫平面圖示，改給基岩版玩家看隱形盔甲座戴著的模型；Java 版不受影響
   * 頭顱類物品（`player_head` 等可堆疊又可戴的物品）在基岩版拿在手上也是 3D：Geyser 對應檔會拿掉 `equippable`（基岩版不支援可堆疊的可穿戴物品，否則只畫平面圖示）
+  * 盔甲穿戴外觀：在 `skins/armor/` 放一張和外觀同名的盔甲貼圖（格式同原版盔甲貼圖，64×32 或等比例放大），套上這個外觀的盔甲穿在身上就顯示這張貼圖，Java 版與基岩版都看得到；拿掉外觀就恢復原版
+  * 基岩版第一人稱拿 3D 外觀的大小與角度和 Java 版一致
   * 也能用 MythicMobs 物品 ID 比對（`mythic` 模式），或黏液科技物品 ID 比對（`slimefun` 模式）
   * 黏液科技自動規則：外觀檔名用 `sf.<物品ID>`（例如 `skins/2d/sf.copper_dust.png`），就自動套到那個黏液科技物品，幾百個物品不用一條條建規則
   * 規則優先：符合規則的物品一律使用規則的外觀；改規則的外觀，已套用的物品跟著換；刪除規則，規則套上的外觀會被移除
@@ -188,13 +190,15 @@ ItemSkin is an item skin plugin for Paper 26.1+. Put an item into the chest GUI,
   * Does not affect [Item-lock](https://modrinth.com/plugin/item-lock-clre20) item matching (Item-lock 2.4.1+)
 - **Rules (update items already handed out)**:
   * Hold an item and run `/itemskin rule add <name> <skin>`; the item becomes the template
-  * Items identical to the template (ignoring durability, repair cost and amount) get the skin when players join, open a container, pick items up, switch hotbar slots or close a menu
+  * Items identical to the template (ignoring durability, repair cost and amount) get the skin when players join, open a container, pick items up, switch hotbar slots or close a menu; items put straight into the inventory by commands, shops or kits are skinned as soon as they arrive
   * Dropped items, item frames, and Slimefun machine menus and the guide (refreshed every second while open, so machine output is skinned right away) are covered too
   * [CustomDisc](https://github.com/clre20/CustomDisc) support: the look chosen for a disc or horn in CustomDisc (skins starting with `cd.`) is applied by ItemSkin on Java and Bedrock; on Bedrock, `cd.` skins are mapped only to music discs and goat horns, and skinned horns show the goat horn cooldown
   * Placed Slimefun blocks can show their 3D skin too (`block-display.enabled`): an item display for Java and a hidden armor stand for Bedrock; the block itself is unchanged
     - Color-cycling blocks (rainbow wool, glass, clay and their seasonal versions) keep their vanilla look so the colors still change; the skin follows moving androids and disappears right away after explosions
   * Dropped items and item frames show the 3D model on Bedrock too (`bedrock-3d`): Bedrock only draws a flat icon there, so Bedrock players see a hidden armor stand wearing the model instead; Java is unaffected
   * Head-type items (`player_head` and other stackable wearables) are 3D in the hand on Bedrock: the Geyser mapping removes `equippable` (Bedrock does not support stackable wearables and falls back to a flat icon)
+  * Worn armor looks: put an armor texture with the same name as the skin in `skins/armor/` (vanilla armor layout, 64×32 or scaled up) and armor with that skin shows it when worn, on Java and Bedrock; removing the skin restores the vanilla look
+  * On Bedrock, 3D skins held in first person match the Java size and angle
   * MythicMobs item ID matching (`mythic` mode) and Slimefun item ID matching (`slimefun` mode) are also available
   * Slimefun auto rules: name a skin `sf.<item id>` (for example `skins/2d/sf.copper_dust.png`) and it is applied to that Slimefun item automatically, no rule needed per item
   * Rules win: matching items always use the rule's skin; changing a rule's skin updates items already skinned; removing a rule removes the skins it applied

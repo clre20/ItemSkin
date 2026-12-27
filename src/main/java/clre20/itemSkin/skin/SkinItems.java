@@ -1,8 +1,12 @@
 package clre20.itemSkin.skin;
 
 import clre20.itemSkin.pack.PackBuilder;
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.Equippable;
+import net.kyori.adventure.key.Key;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
@@ -18,6 +22,7 @@ import java.util.Set;
  *   <li>外觀：item_model 組件，命名空間 itemskin（例如 itemskin:2d/dragon_sword）</li>
  *   <li>隱藏標籤：PDC itemskin:skin = 外觀 id（看不到，Item-lock 比對時會忽略）</li>
  *   <li>規則標記：PDC itemskin:rule = 規則名稱:版本（外觀由規則自動套用，Item-lock 比對時會忽略）</li>
+ *   <li>盔甲穿戴外觀：equippable 組件的 asset_id 指向 itemskin:&lt;名稱&gt;（外觀有 skins/armor/&lt;名稱&gt;.png 時）</li>
  * </ul>
  * 只在主執行緒使用。
  */
@@ -70,6 +75,7 @@ public final class SkinItems {
             pdc.remove(tagKey);
         }
         item.setItemMeta(meta);
+        syncArmor(item);
     }
 
     /** 移除 ItemSkin 的外觀與標籤；沒有可移除的東西時回傳 false。其他插件設定的 item_model 不會動。 */
@@ -94,7 +100,7 @@ public final class SkinItems {
         if (changed) {
             item.setItemMeta(meta);
         }
-        return changed;
+        return syncArmor(item) || changed;
     }
 
     /** 物品上的外觀 id（2d/xxx、3d/xxx）；沒有時回傳 null。優先看 item_model，其次看標籤。 */
@@ -193,7 +199,52 @@ public final class SkinItems {
             r.setRepairCost(0);
         }
         copy.setItemMeta(meta);
+        // 範本比對：穿戴外觀也還原成原版
+        Equippable eq = copy.getData(DataComponentTypes.EQUIPPABLE);
+        if (eq != null && eq.assetId() != null && PackBuilder.NAMESPACE.equals(eq.assetId().namespace())) {
+            copy.resetData(DataComponentTypes.EQUIPPABLE);
+        }
         return copy;
+    }
+
+    private static final Set<EquipmentSlot> ARMOR_SLOTS = EnumSet.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST,
+            EquipmentSlot.LEGS, EquipmentSlot.FEET);
+
+    /**
+     * 盔甲穿戴外觀跟著物品外觀：物品目前的外觀有 skins/armor/&lt;名稱&gt;.png 時，把 equippable 的 asset_id 指過去；
+     * 沒有穿戴外觀或外觀拿掉時還原成原版。要在 setItemMeta 之後呼叫。
+     *
+     * @return 物品有改變
+     */
+    public boolean syncArmor(ItemStack item) {
+        if (item == null || item.isEmpty()) {
+            return false;
+        }
+        Equippable eq = item.getData(DataComponentTypes.EQUIPPABLE);
+        if (eq == null || !ARMOR_SLOTS.contains(eq.slot())) {
+            return false;
+        }
+        Key want = null;
+        ItemMeta meta = item.getItemMeta();
+        if (isOurs(meta) && plugin instanceof clre20.itemSkin.ItemSkin is && is.packs() != null) {
+            Skin skin = is.packs().library().get(skinId(meta));
+            if (skin != null && is.packs().library().hasArmor(skin.name())) {
+                want = Key.key(PackBuilder.NAMESPACE, skin.name());
+            }
+        }
+        Key current = eq.assetId();
+        if (want != null) {
+            if (want.equals(current)) {
+                return false;
+            }
+            item.setData(DataComponentTypes.EQUIPPABLE, eq.toBuilder().assetId(want).build());
+            return true;
+        }
+        if (current != null && PackBuilder.NAMESPACE.equals(current.namespace())) {
+            item.resetData(DataComponentTypes.EQUIPPABLE);
+            return true;
+        }
+        return false;
     }
 
     /** 給介面預覽用：設定 item_model（不加標籤）。 */

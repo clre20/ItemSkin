@@ -297,6 +297,7 @@ public final class PackService implements Listener {
                 "skins", library.size(),
                 "count2d", library.count(clre20.itemSkin.skin.SkinType.TWO_D),
                 "count3d", library.count(clre20.itemSkin.skin.SkinType.THREE_D),
+                "armor", library.armorCount(),
                 "skipped", r.skipped().size(),
                 "size", PackBuilder.size(zip.length),
                 "hash", hash));

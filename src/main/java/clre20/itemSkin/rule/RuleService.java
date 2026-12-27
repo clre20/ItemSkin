@@ -738,16 +738,18 @@ public final class RuleService implements Listener {
             String cdMarker = CustomDiscSkins.MARKER_PREFIX + skin.id();
             NamespacedKey model = plugin.items().modelKey(skin, type, false);
             if (cdMarker.equals(marker) && model.equals(meta.getItemModel())) {
-                return false;
+                return plugin.items().syncArmor(item);
             }
             plugin.items().applyRule(meta, model, skin.id(), cdMarker, plugin.config().tagDefault());
             item.setItemMeta(meta);
+            plugin.items().syncArmor(item);
             plugin.bedrockItems().note(type);
             return true;
         }
         if (marker != null && marker.startsWith(CustomDiscSkins.MARKER_PREFIX)) {
             plugin.items().stripRule(meta);
             item.setItemMeta(meta);
+            plugin.items().syncArmor(item);
             return true;
         }
         Active match = null;
@@ -767,6 +769,7 @@ public final class RuleService implements Listener {
             // 規則已刪除或物品不再符合：移除規則套上的外觀
             plugin.items().stripRule(meta);
             item.setItemMeta(meta);
+            plugin.items().syncArmor(item);
             return true;
         }
         Skin skin = plugin.packs().library().get(match.rule().skinId());
@@ -776,13 +779,15 @@ public final class RuleService implements Listener {
         }
         NamespacedKey model = plugin.items().modelKey(skin, type, plugin.config().handheldForTools());
         if (match.marker().equals(marker) && model.equals(meta.getItemModel())) {
-            return false;
+            // 外觀已套好；穿戴外觀可能是後來才加上的（skins/armor 新增檔案）
+            return plugin.items().syncArmor(item);
         }
         if (!plugin.config().allowOverrideOtherModels() && plugin.items().hasForeignModel(meta)) {
             return false;
         }
         plugin.items().applyRule(meta, model, skin.id(), match.marker(), plugin.config().tagDefault());
         item.setItemMeta(meta);
+        plugin.items().syncArmor(item);
         return true;
     }
 
@@ -873,18 +878,18 @@ public final class RuleService implements Listener {
     }
 
     /**
-     * CustomDisc 的唱片／號角：/cd give、編輯後自動更新等直接放進背包的物品沒有其他事件，
-     * 背包格子一變就檢查那一格（只處理帶有 customdisc:skin 或 CustomDisc 標記的物品）。
+     * 直接放進背包的物品（/sf give、/cd give、商店、禮包、任務獎勵、CustomDisc 編輯後自動更新等）沒有其他事件，
+     * 背包格子一變就檢查那一格，不用等玩家打開背包或切換手上的格子才換上外觀。
+     * 只處理規則有涵蓋的物品類型與唱片／號角；已經套好的物品 process 不會改動，不會一直觸發。
      */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onSlotChange(io.papermc.paper.event.player.PlayerInventorySlotChangeEvent event) {
         ItemStack now = event.getNewItemStack();
-        if (!active() || now.isEmpty() || !CustomDiscSkins.MATERIALS.contains(now.getType())) {
+        if (!active() || now.isEmpty()) {
             return;
         }
-        ItemMeta meta = now.getItemMeta();
-        String marker = plugin.items().ruleMarker(meta);
-        if (CustomDiscSkins.skinOf(meta) == null && (marker == null || !marker.startsWith(CustomDiscSkins.MARKER_PREFIX))) {
+        Material type = now.getType();
+        if (!snap.watched().contains(type) && !CustomDiscSkins.MATERIALS.contains(type)) {
             return;
         }
         Player player = event.getPlayer();

@@ -80,7 +80,7 @@ public final class BedrockPack {
     /**
      * @param itemsFor 外觀 id → 要產生 attachable 的原版物品 id（小寫，不含 minecraft:），和對應檔使用同一份
      */
-    public static Result build(List<Source2d> twoD, List<Source3d> threeD, boolean generate3d,
+    public static Result build(List<Source2d> twoD, List<Source3d> threeD, Map<String, byte[]> armor, boolean generate3d,
                                java.util.function.Function<String, List<String>> itemsFor,
                                String description) throws IOException {
         BedrockPack b = new BedrockPack(generate3d, itemsFor);
@@ -90,6 +90,7 @@ public final class BedrockPack {
         for (Source3d s : threeD) {
             b.add3d(s);
         }
+        b.addArmor(armor);
         return new Result(b.zip(description), List.copyOf(b.skins), List.copyOf(b.notes));
     }
 
@@ -108,6 +109,87 @@ public final class BedrockPack {
         String icon = "itemskin." + key;
         textureEntry(icon, path);
         skins.add(new Skin(id, false, key, icon, false));
+    }
+
+    // ───────── 盔甲穿戴外觀 ─────────
+
+    /**
+     * 2D 外觀有同名的盔甲穿戴貼圖時，替套用到的原版盔甲各寫一個 attachable：穿在身上用原版盔甲的人形模型畫這張貼圖。
+     * 盔甲在基岩版是可穿戴物品，拿在手上只畫平面圖示，不會用到這個 attachable。
+     */
+    private void addArmor(Map<String, byte[]> armor) {
+        if (armor.isEmpty()) {
+            return;
+        }
+        for (Skin skin : List.copyOf(skins)) {
+            if (skin.threeD()) {
+                continue;
+            }
+            byte[] png = armor.get(skin.id().substring(3));
+            if (png == null) {
+                continue;
+            }
+            String texPath = "textures/itemskin/" + skin.key() + "_armor";
+            boolean used = false;
+            for (String item : itemsFor.apply(skin.id())) {
+                String[] part = armorPart(item);
+                if (part == null) {
+                    continue;
+                }
+                String file = item.length() > 20 ? item.substring(0, 13) + "_" + hash(item).substring(0, 6) : item;
+                files.put("attachables/itemskin/" + skin.key() + "/" + file + ".json",
+                        json(armorAttachable(BedrockMappings.identifier(skin.key(), item), texPath, part[0], part[1])));
+                used = true;
+            }
+            if (used) {
+                files.put(texPath + ".png", png);
+            }
+        }
+    }
+
+    /** 原版盔甲 → {人形盔甲模型, 要隱藏的原版盔甲層變數}；不是盔甲時回傳 null。 */
+    private static String[] armorPart(String item) {
+        if (item.endsWith("_helmet")) {
+            return new String[]{"geometry.humanoid.armor.helmet", "variable.helmet_layer_visible = 0.0;"};
+        }
+        if (item.endsWith("_chestplate")) {
+            return new String[]{"geometry.humanoid.armor.chestplate", "variable.chest_layer_visible = 0.0;"};
+        }
+        if (item.endsWith("_leggings")) {
+            return new String[]{"geometry.humanoid.armor.leggings", "variable.leg_layer_visible = 0.0;"};
+        }
+        if (item.endsWith("_boots")) {
+            return new String[]{"geometry.humanoid.armor.boots", "variable.boot_layer_visible = 0.0;"};
+        }
+        return null;
+    }
+
+    private static JsonObject armorAttachable(String identifier, String texPath, String geo, String hideLayer) {
+        JsonObject materials = new JsonObject();
+        materials.addProperty("default", "armor");
+        materials.addProperty("enchanted", "armor_enchanted");
+        JsonObject textures = new JsonObject();
+        textures.addProperty("default", texPath);
+        textures.addProperty("enchanted", "textures/misc/enchanted_actor_glint");
+        JsonObject geometry = new JsonObject();
+        geometry.addProperty("default", geo);
+        JsonObject scripts = new JsonObject();
+        scripts.addProperty("parent_setup", hideLayer);
+        JsonArray rc = new JsonArray();
+        rc.add("controller.render.armor");
+        JsonObject desc = new JsonObject();
+        desc.addProperty("identifier", identifier);
+        desc.add("materials", materials);
+        desc.add("textures", textures);
+        desc.add("geometry", geometry);
+        desc.add("scripts", scripts);
+        desc.add("render_controllers", rc);
+        JsonObject a = new JsonObject();
+        a.add("description", desc);
+        JsonObject root = new JsonObject();
+        root.addProperty("format_version", "1.10.0");
+        root.add("minecraft:attachable", a);
+        return root;
     }
 
     // ───────── 3D ─────────
@@ -326,8 +408,9 @@ public final class BedrockPack {
         anims.add("animation.itemskin." + key + ".thirdperson", pose(display, "thirdperson_righthand",
                 new double[]{90, 0, 0}, new double[]{0, 13, -3}, 1.0,
                 new double[]{75, 45, 0}, new double[]{0, 2.5, 0}, 0.375));
+        // 第一人稱：和 Java 版對照調過（看得到頂面、斜 45°、大小相近）；原本 {90, 60, -40}、1.5 比 Java 大又正對畫面
         anims.add("animation.itemskin." + key + ".firstperson", pose(display, "firstperson_righthand",
-                new double[]{90, 60, -40}, new double[]{4, 10, 4}, 1.5,
+                new double[]{70, 50, -40}, new double[]{4, 10, 4}, 1.35,
                 new double[]{0, 45, 0}, new double[]{0, 0, 0}, 0.4));
         boolean headSized = hi[0] - lo[0] <= 8.01 && hi[1] - lo[1] <= 8.01 && hi[2] - lo[2] <= 8.01;
         anims.add("animation.itemskin." + key + ".head", headPose(minY, headSized));
