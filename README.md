@@ -25,6 +25,7 @@ ItemSkin 是 Paper 26.1 以上的物品外觀插件。把物品放進箱子介�
   * 基岩版的掉落物、展示框也顯示 3D 模型（`bedrock-3d`）：基岩版本身只會畫平面圖示，改給基岩版玩家看隱形盔甲座戴著的模型；Java 版不受影響
   * 頭顱類物品（`player_head` 等可堆疊又可戴的物品）在基岩版拿在手上也是 3D：Geyser 對應檔會拿掉 `equippable`（基岩版不支援可堆疊的可穿戴物品，否則只畫平面圖示）
   * 盔甲穿戴外觀：在 `skins/armor/` 放一張和外觀同名的盔甲貼圖（格式同原版盔甲貼圖，64×32 或等比例放大），套上這個外觀的盔甲穿在身上就顯示這張貼圖，Java 版與基岩版都看得到；拿掉外觀就恢復原版
+  * 鞘翅穿戴外觀：在 `skins/wings/` 放一張和外觀同名的鞘翅貼圖（格式同原版鞘翅貼圖，64×32），套上這個外觀的鞘翅穿在身上就顯示這對翅膀（只有 Java 版；基岩版的 Geyser 會把能滑翔的物品強制換成原版鞘翅，物品圖示仍是自訂的）
   * 基岩版第一人稱拿 3D 外觀的大小與角度和 Java 版一致
   * 也能用 MythicMobs 物品 ID 比對（`mythic` 模式），或黏液科技物品 ID 比對（`slimefun` 模式）
   * 黏液科技自動規則：外觀檔名用 `sf.<物品ID>`（例如 `skins/2d/sf.copper_dust.png`），就自動套到那個黏液科技物品，幾百個物品不用一條條建規則
@@ -198,6 +199,7 @@ ItemSkin is an item skin plugin for Paper 26.1+. Put an item into the chest GUI,
   * Dropped items and item frames show the 3D model on Bedrock too (`bedrock-3d`): Bedrock only draws a flat icon there, so Bedrock players see a hidden armor stand wearing the model instead; Java is unaffected
   * Head-type items (`player_head` and other stackable wearables) are 3D in the hand on Bedrock: the Geyser mapping removes `equippable` (Bedrock does not support stackable wearables and falls back to a flat icon)
   * Worn armor looks: put an armor texture with the same name as the skin in `skins/armor/` (vanilla armor layout, 64×32 or scaled up) and armor with that skin shows it when worn, on Java and Bedrock; removing the skin restores the vanilla look
+  * Worn elytra looks: put an elytra texture with the same name as the skin in `skins/wings/` (vanilla elytra layout, 64×32) and an elytra with that skin shows those wings when worn (Java only; Geyser forces any glider to the vanilla elytra on Bedrock, the item icon is still custom)
   * On Bedrock, 3D skins held in first person match the Java size and angle
   * MythicMobs item ID matching (`mythic` mode) and Slimefun item ID matching (`slimefun` mode) are also available
   * Slimefun auto rules: name a skin `sf.<item id>` (for example `skins/2d/sf.copper_dust.png`) and it is applied to that Slimefun item automatically, no rule needed per item

@@ -129,6 +129,8 @@ public final class PackBuilder {
     private final List<BedrockPack.Source3d> bedrock3d = new ArrayList<>();
     /** 盔甲穿戴外觀：外觀名稱 → 64×32 盔甲貼圖（skins/armor/&lt;名稱&gt;.png）。 */
     private final TreeMap<String, byte[]> armor = new TreeMap<>();
+    /** 鞘翅穿戴外觀：外觀名稱 → 64×32 鞘翅貼圖（skins/wings/&lt;名稱&gt;.png）。 */
+    private final TreeMap<String, byte[]> wings = new TreeMap<>();
     private long totalRead;
 
     private PackBuilder(Settings settings) {
@@ -144,12 +146,15 @@ public final class PackBuilder {
             Files.createDirectories(s.skinsDir().resolve("2d"));
             Files.createDirectories(s.skinsDir().resolve("3d"));
             Files.createDirectories(s.skinsDir().resolve("armor"));
+            Files.createDirectories(s.skinsDir().resolve("wings"));
         } catch (IOException e) {
             return new Result(SkinLibrary.EMPTY, null, null, skipped, "pack-build-failed", new Object[]{"error", e.getMessage()});
         }
         load2d(s.skinsDir().resolve("2d"));
         load3d(s.skinsDir().resolve("3d"));
-        loadArmor(s.skinsDir().resolve("armor"));
+        loadArmor(s.skinsDir().resolve("armor"), false);
+        loadArmor(s.skinsDir().resolve("wings"), true);
+        writeEquipment();
 
         files.put("pack.mcmeta", packMeta());
         byte[] zip;
@@ -158,7 +163,9 @@ public final class PackBuilder {
         } catch (IOException e) {
             return new Result(SkinLibrary.EMPTY, null, null, skipped, "pack-build-failed", new Object[]{"error", e.getMessage()});
         }
-        SkinLibrary library = new SkinLibrary(skins, armor.keySet());
+        java.util.Set<String> worn = new java.util.HashSet<>(armor.keySet());
+        worn.addAll(wings.keySet());
+        SkinLibrary library = new SkinLibrary(skins, worn);
         if (zip.length > s.maxPackBytes()) {
             return new Result(library, null, null, skipped, "pack-too-large",
                     new Object[]{"size", size(zip.length), "max", size(s.maxPackBytes())});
@@ -267,8 +274,9 @@ public final class PackBuilder {
     /**
      * skins/armor/&lt;名稱&gt;.png：和同名外觀一起用，穿在身上時顯示。格式同原版盔甲貼圖（64×32，或等比例放大）；
      * 頭盔、胸甲、靴子用的是頭／身體／手臂／腿的部分，護腿用的是腰與腿的部分（和原版的兩層貼圖相同）。
+     * skins/wings/&lt;名稱&gt;.png：鞘翅的翅膀，格式同原版鞘翅貼圖（64×32）。
      */
-    private void loadArmor(Path dir) {
+    private void loadArmor(Path dir, boolean wing) {
         Map<String, Path> found = new TreeMap<>();
         for (Path p : list(dir)) {
             String file = p.getFileName().toString();
@@ -278,7 +286,7 @@ public final class PackBuilder {
         }
         for (Map.Entry<String, Path> e : found.entrySet()) {
             String name = e.getKey();
-            String id = "armor/" + name;
+            String id = (wing ? "wings/" : "armor/") + name;
             if (!NAME.matcher(name).matches()) {
                 skip(id, "reason-bad-name");
                 continue;
@@ -293,20 +301,42 @@ public final class PackBuilder {
                 skip(id, "reason-armor-size", "width", w, "height", h);
                 continue;
             }
-            files.put("assets/itemskin/textures/entity/equipment/humanoid/" + name + ".png", png);
-            files.put("assets/itemskin/textures/entity/equipment/humanoid_leggings/" + name + ".png", png);
-            JsonObject layer = new JsonObject();
-            layer.addProperty("texture", NAMESPACE + ":" + name);
-            JsonArray one = new JsonArray();
-            one.add(layer);
+            if (wing) {
+                files.put("assets/itemskin/textures/entity/equipment/wings/" + name + ".png", png);
+                wings.put(name, png);
+            } else {
+                files.put("assets/itemskin/textures/entity/equipment/humanoid/" + name + ".png", png);
+                files.put("assets/itemskin/textures/entity/equipment/humanoid_leggings/" + name + ".png", png);
+                armor.put(name, png);
+            }
+        }
+    }
+
+    /** 每個有穿戴外觀的名稱寫一個 equipment 模型（盔甲層、翅膀層依有哪些貼圖決定）。 */
+    private void writeEquipment() {
+        java.util.TreeSet<String> names = new java.util.TreeSet<>(armor.keySet());
+        names.addAll(wings.keySet());
+        for (String name : names) {
             JsonObject layers = new JsonObject();
-            layers.add("humanoid", one);
-            layers.add("humanoid_leggings", one.deepCopy());
+            if (armor.containsKey(name)) {
+                layers.add("humanoid", layerOf(name));
+                layers.add("humanoid_leggings", layerOf(name));
+            }
+            if (wings.containsKey(name)) {
+                layers.add("wings", layerOf(name));
+            }
             JsonObject root = new JsonObject();
             root.add("layers", layers);
             files.put("assets/itemskin/equipment/" + name + ".json", GSON.toJson(root).getBytes(StandardCharsets.UTF_8));
-            armor.put(name, png);
         }
+    }
+
+    private static JsonArray layerOf(String name) {
+        JsonObject layer = new JsonObject();
+        layer.addProperty("texture", NAMESPACE + ":" + name);
+        JsonArray one = new JsonArray();
+        one.add(layer);
+        return one;
     }
 
     // ───────── 3D ─────────
