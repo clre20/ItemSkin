@@ -23,6 +23,19 @@ help:
   rule: "管理自動套用規則"
   reload: "重新載入設定與外觀，並重建材質包"
   version: "查看版本並檢查更新"
+  display: "查看方塊外觀顯示的數量與每 tick 花費"
+
+display:
+  header: "&d方塊外觀顯示 &7({state})"
+  state-on: "&a運作中"
+  state-off: "&c未啟動"
+  blocks: " &7黏液科技方塊：&f{known} &7個，已載入且有外觀 &f{active} &7個（被包住不顯示 &f{hidden}&7）"
+  viewers: " &7玩家紀錄：&f{viewers} &7人，顯示中 &f{links} &7個（方塊端 &f{entrylinks}&7），等待送出 &f{pending} &7個"
+  cost: " &7每 tick 花費：平均 &f{avg} ms&7，最高 &f{max} ms"
+  view: " &7重算可見範圍：最近一次 &f{last} ms&7，最高 &f{maxview} ms"
+  packets: " &7已送出：顯示 &f{spawns} &7個、移除 &f{destroys} &7個"
+  entities: " &7基岩版掉落物／展示框：代理 &f{proxies} &7個，顯示中 &f{elinks} &7個"
+  reset: "&7已重設最高花費"
 
 check:
   header: "&d手上物品外觀"
@@ -228,6 +241,7 @@ version:
   reason-offline: "無法連線到 GitHub"
 
 console:
+  block-display-no-packetevents: "方塊外觀顯示需要 PacketEvents 插件，沒有裝或沒有啟用，這個功能不會啟動"
   config-filled: "config.yml 已自動補上 {count} 個缺少的項目"
   messages-filled: "messages.yml 已自動補上 {count} 個缺少的項目"
   loaded: "已載入 {skins} 個外觀（2D {count2d}、3D {count3d}、盔甲穿戴 {armor}），略過 {skipped} 個，材質包 {size}，SHA-1 {hash}"

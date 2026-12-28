@@ -20,9 +20,11 @@ ItemSkin 是 Paper 26.1 以上的物品外觀插件。把物品放進箱子介�
   * 和範本相同的物品（不比耐久、修復成本、數量）在玩家登入、打開容器、撿起、切換手持、關閉介面時自動換上外觀；指令、商店、禮包等直接放進背包的物品一進背包就換上
   * 地上的掉落物、物品展示框，以及黏液科技的機器介面與指南（開著時每秒更新，機器做出的成品馬上換外觀）也會換上外觀
   * 支援 [CustomDisc](https://github.com/clre20/CustomDisc)：唱片與號角在 CustomDisc 裡選的外觀（`cd.` 開頭的外觀）由 ItemSkin 套用，Java 版與基岩版都看得到；基岩版的 `cd.` 外觀只對應唱片與山羊角，換了外觀的號角在基岩版也會顯示山羊角的冷卻
-  * 放好的黏液科技方塊也顯示 3D 外觀（`block-display.enabled`）：Java 版用物品顯示實體、基岩版用隱形盔甲座，方塊本身不變
-    - 會自己變色的方塊（彩虹羊毛、玻璃、陶土等，含節日版）不蓋外觀，保留變色；機器人移動、爆炸後外觀馬上跟著更新
-  * 基岩版的掉落物、展示框也顯示 3D 模型（`bedrock-3d`）：基岩版本身只會畫平面圖示，改給基岩版玩家看隱形盔甲座戴著的模型；Java 版不受影響
+  * 放好的黏液科技方塊也顯示 3D 外觀（`block-display.enabled`）：Java 版看到物品顯示實體、基岩版看到隱形盔甲座，方塊本身不變
+    - 外觀只存在封包裡（需要 PacketEvents）：伺服器世界裡不產生實體，每位玩家只收到自己那一版、附近 48 格內最近的 500 個（可調），5,000 個方塊的空島 MSPT 幾乎不變
+    - 會自己變色的方塊（彩虹羊毛、玻璃、陶土等，含節日版）不蓋外觀，保留變色；六面都被不透明方塊包住的不顯示
+    - 放置、破壞、爆炸後馬上更新；機器人移動後 3 秒內跟過去（分批檢查，每 tick 有時間上限）
+  * 基岩版的掉落物、展示框也顯示 3D 模型（`bedrock-3d`）：基岩版本身只會畫平面圖示，改給附近的基岩版玩家看隱形盔甲座戴著的模型（一樣只存在封包裡）；Java 版不受影響
   * 頭顱類物品（`player_head` 等可堆疊又可戴的物品）在基岩版拿在手上也是 3D：Geyser 對應檔會拿掉 `equippable`（基岩版不支援可堆疊的可穿戴物品，否則只畫平面圖示）
   * 盔甲穿戴外觀：在 `skins/armor/` 放一張和外觀同名的盔甲貼圖（格式同原版盔甲貼圖，64×32 或等比例放大），套上這個外觀的盔甲穿在身上就顯示這張貼圖，Java 版與基岩版都看得到；拿掉外觀就恢復原版
   * 鞘翅穿戴外觀：在 `skins/wings/` 放一張和外觀同名的鞘翅貼圖（格式同原版鞘翅貼圖，64×32），套上這個外觀的鞘翅穿在身上就顯示這對翅膀（只有 Java 版；基岩版的 Geyser 會把能滑翔的物品強制換成原版鞘翅，物品圖示仍是自訂的）
@@ -58,6 +60,7 @@ ItemSkin 是 Paper 26.1 以上的物品外觀插件。把物品放進箱子介�
 - Paper 26.1 以上（Java 25）
 - 選用：[MCPackHub](https://github.com/clre20/MCPackHub) 或 [HttpHub](https://github.com/clre20/HttpHub)（沒有時插件自己開 HTTP 伺服器，預設端口 52013）
 - 選用：MythicMobs（使用 `mythic` 比對模式時）、Slimefun（使用 `slimefun` 比對模式或自動規則時）
+- 選用：[PacketEvents](https://modrinth.com/plugin/packetevents)（放好的黏液科技方塊外觀、基岩版掉落物／展示框 3D 模型需要）
 - 玩家用戶端 1.21.4 以上才看得到外觀；透過 ViaVersion 連線的舊版用戶端會看到原版物品
 - 基岩版：支援 custom item API v2 的 Geyser（已用 2.12 的格式撰寫），config 要開 `enable-custom-content: true`
 
@@ -80,6 +83,7 @@ ItemSkin 是 Paper 26.1 以上的物品外觀插件。把物品放進箱子介�
 | `/itemskin rule sfexport` | 把所有黏液科技物品（ID、附加插件、材質、能不能放置、目前的外觀）匯出到 `slimefun-items.csv`，用來檢查哪些物品還沒有外觀 | 遊戲內／後台 | `itemskin.rule` | OP |
 | `/itemskin reload` | 重新載入設定、訊息、外觀與規則，重建材質包 | 遊戲內／後台 | `itemskin.reload` | OP |
 | `/itemskin version` | 檢查 GitHub 新版本 | 遊戲內／後台 | `itemskin.version` | OP |
+| `/itemskin display [reset]` | 方塊外觀顯示的數量、每 tick 花費、重算可見範圍的花費；`reset` 重設最高值 | 遊戲內／後台 | `itemskin.display` | OP |
 
 > - `itemskin.*` 包含以上全部權限
 > - `apply.per-skin-permission` 開啟時，每個外觀需要 `itemskin.skin.<2d|3d>.<名稱>`（或 `itemskin.skin.*`）
@@ -159,6 +163,12 @@ ItemSkin 是 Paper 26.1 以上的物品外觀插件。把物品放進箱子介�
 | `bedrock.base-items`、`bedrock.auto-collect-items` | 要對應的原版物品；自動記錄套用過外觀的物品 |
 | `bedrock.max-definitions` | 對應數量上限（外觀數 × 物品數） |
 | `slimefun.auto-rules`、`slimefun.skin-prefix` | 黏液科技自動規則開關（預設關閉）與外觀檔名前綴（預設 `sf.`） |
+| `block-display.enabled`、`block-display.bedrock` | 放好的黏液科技方塊顯示外觀；基岩版也顯示 |
+| `block-display.view-distance`、`block-display.max-per-player` | 只送給幾格內的玩家（預設 48）；每位玩家最多幾個（預設 500，超過顯示最近的） |
+| `block-display.spawn-per-tick` | 每位玩家每 tick 最多送出幾個（預設 100） |
+| `block-display.check-budget-ms`、`block-display.check-interval-seconds` | 檢查沒有事件的變動（機器人移動）：每 tick 最多幾毫秒（預設 0.5）、每個方塊幾秒檢查一次（預設 3） |
+| `block-display.rescan-minutes`、`block-display.hide-enclosed` | 每幾分鐘重讀黏液科技方塊資料（預設 10，0 = 不重讀）；被包住的不顯示 |
+| `bedrock-3d.drops`、`bedrock-3d.item-frames`、`bedrock-3d.follow-ticks` | 基岩版掉落物／展示框 3D 模型；掉落物移動時每幾 tick 跟過去（預設 10） |
 | `update-checker.check-on-startup`、`update-checker.notify-on-join` | 版本檢查 |
 
 所有訊息都在 `messages.yml`，變數格式為 `{名稱}`。
@@ -194,9 +204,11 @@ ItemSkin is an item skin plugin for Paper 26.1+. Put an item into the chest GUI,
   * Items identical to the template (ignoring durability, repair cost and amount) get the skin when players join, open a container, pick items up, switch hotbar slots or close a menu; items put straight into the inventory by commands, shops or kits are skinned as soon as they arrive
   * Dropped items, item frames, and Slimefun machine menus and the guide (refreshed every second while open, so machine output is skinned right away) are covered too
   * [CustomDisc](https://github.com/clre20/CustomDisc) support: the look chosen for a disc or horn in CustomDisc (skins starting with `cd.`) is applied by ItemSkin on Java and Bedrock; on Bedrock, `cd.` skins are mapped only to music discs and goat horns, and skinned horns show the goat horn cooldown
-  * Placed Slimefun blocks can show their 3D skin too (`block-display.enabled`): an item display for Java and a hidden armor stand for Bedrock; the block itself is unchanged
-    - Color-cycling blocks (rainbow wool, glass, clay and their seasonal versions) keep their vanilla look so the colors still change; the skin follows moving androids and disappears right away after explosions
-  * Dropped items and item frames show the 3D model on Bedrock too (`bedrock-3d`): Bedrock only draws a flat icon there, so Bedrock players see a hidden armor stand wearing the model instead; Java is unaffected
+  * Placed Slimefun blocks can show their 3D skin too (`block-display.enabled`): Java players see an item display and Bedrock players a hidden armor stand; the block itself is unchanged
+    - The displays exist only in packets (needs PacketEvents): no entities are added to the world, and each player only receives their own edition for the nearest 500 blocks within 48 blocks (configurable), so an island with 5,000 blocks barely changes MSPT
+    - Color-cycling blocks (rainbow wool, glass, clay and their seasonal versions) keep their vanilla look so the colors still change; blocks enclosed by opaque blocks on all six sides are not shown
+    - Updates right after placing, breaking and explosions; follows moving androids within 3 seconds (checked in small batches with a per-tick time limit)
+  * Dropped items and item frames show the 3D model on Bedrock too (`bedrock-3d`): Bedrock only draws a flat icon there, so nearby Bedrock players see a hidden armor stand wearing the model instead (packet-only as well); Java is unaffected
   * Head-type items (`player_head` and other stackable wearables) are 3D in the hand on Bedrock: the Geyser mapping removes `equippable` (Bedrock does not support stackable wearables and falls back to a flat icon)
   * Worn armor looks: put an armor texture with the same name as the skin in `skins/armor/` (vanilla armor layout, 64×32 or scaled up) and armor with that skin shows it when worn, on Java and Bedrock; removing the skin restores the vanilla look
   * Worn elytra looks: put an elytra texture with the same name as the skin in `skins/wings/` (vanilla elytra layout, 64×32) and an elytra with that skin shows those wings when worn (Java only; Geyser forces any glider to the vanilla elytra on Bedrock, the item icon is still custom)
@@ -232,6 +244,7 @@ ItemSkin is an item skin plugin for Paper 26.1+. Put an item into the chest GUI,
 - Paper 26.1+ (Java 25)
 - Optional: [MCPackHub](https://github.com/clre20/MCPackHub) or [HttpHub](https://github.com/clre20/HttpHub) (otherwise the plugin runs its own HTTP server, default port 52013)
 - Optional: MythicMobs (for the `mythic` match mode), Slimefun (for the `slimefun` match mode or auto rules)
+- Optional: [PacketEvents](https://modrinth.com/plugin/packetevents) (needed for placed Slimefun block skins and Bedrock 3D drops / item frames)
 - Clients need 1.21.4+ to see skins; older clients via ViaVersion see the vanilla item
 - Bedrock: a Geyser build with custom item API v2 (written against 2.12), with `enable-custom-content: true` in its config
 
@@ -254,6 +267,7 @@ Main command: `/itemskin`, alias `/items`.
 | `/itemskin rule sfexport` | Export every Slimefun item (ID, addon, material, placeable, current skin) to `slimefun-items.csv` to find items without a skin | Player / Console | `itemskin.rule` | OP |
 | `/itemskin reload` | Reload config, messages, skins and rules, and rebuild the pack | Player / Console | `itemskin.reload` | OP |
 | `/itemskin version` | Check GitHub for a new version | Player / Console | `itemskin.version` | OP |
+| `/itemskin display [reset]` | Block display counts, cost per tick and view-recompute cost; `reset` clears the maximums | Player / Console | `itemskin.display` | OP |
 
 > - `itemskin.*` grants all of the above
 > - With `apply.per-skin-permission` on, each skin needs `itemskin.skin.<2d|3d>.<name>` (or `itemskin.skin.*`)
@@ -333,6 +347,12 @@ Main `config.yml` options:
 | `bedrock.base-items`, `bedrock.auto-collect-items` | Vanilla items to map; record items that got a skin |
 | `bedrock.max-definitions` | Mapping limit (skins × items) |
 | `slimefun.auto-rules`, `slimefun.skin-prefix` | Slimefun auto rules (off by default) and the skin file prefix (`sf.` by default) |
+| `block-display.enabled`, `block-display.bedrock` | Show skins on placed Slimefun blocks; also for Bedrock |
+| `block-display.view-distance`, `block-display.max-per-player` | Only send to players within this many blocks (48); at most this many per player (500, nearest first) |
+| `block-display.spawn-per-tick` | At most this many new displays per player per tick (100) |
+| `block-display.check-budget-ms`, `block-display.check-interval-seconds` | Checking changes without events (moving androids): time limit per tick (0.5 ms) and how often each block is checked (3 s) |
+| `block-display.rescan-minutes`, `block-display.hide-enclosed` | Re-read Slimefun block data every N minutes (10, 0 = never); hide enclosed blocks |
+| `bedrock-3d.drops`, `bedrock-3d.item-frames`, `bedrock-3d.follow-ticks` | Bedrock 3D drops / item frames; how often the model follows a moving drop (10 ticks) |
 | `update-checker.check-on-startup`, `update-checker.notify-on-join` | Update checks |
 
 All messages are in `messages.yml`; variables use `{name}`.

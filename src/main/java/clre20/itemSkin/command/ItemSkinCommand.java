@@ -26,7 +26,8 @@ public final class ItemSkinCommand implements TabExecutor {
         PACK("pack", "itemskin.pack"),
         RULE("rule", "itemskin.rule"),
         RELOAD("reload", "itemskin.reload"),
-        VERSION("version", "itemskin.version");
+        VERSION("version", "itemskin.version"),
+        DISPLAY("display", "itemskin.display");
 
         final String name;
         final String permission;
@@ -99,6 +100,7 @@ public final class ItemSkinCommand implements TabExecutor {
             case RULE -> rule.run(sender, label, args);
             case RELOAD -> reload(sender);
             case VERSION -> plugin.updateNotifier().showTo(sender);
+            case DISPLAY -> display(sender, args);
         }
         return true;
     }
@@ -146,6 +148,29 @@ public final class ItemSkinCommand implements TabExecutor {
         if (!"pack.status-loaded".equals(plugin.packs().statusKey(player)) && player.hasPermission(Sub.PACK.permission)) {
             plugin.messages().raw(player, "check.pack-hint", "label", label);
         }
+    }
+
+    /** /itemskin display [reset]：方塊外觀顯示的數量與每 tick 花費。 */
+    private void display(CommandSender sender, String[] args) {
+        var b = plugin.blockDisplays();
+        if (args.length >= 2 && "reset".equalsIgnoreCase(args[1])) {
+            b.resetMaxView();
+            plugin.messages().send(sender, "display.reset");
+            return;
+        }
+        var s = b.stats();
+        plugin.messages().raw(sender, "display.header", "state",
+                plugin.messages().get(s.running() ? "display.state-on" : "display.state-off"));
+        plugin.messages().raw(sender, "display.blocks", "known", s.known(), "active", s.active(), "hidden", s.hidden());
+        plugin.messages().raw(sender, "display.viewers", "viewers", s.viewers(), "links", s.links(),
+                "entrylinks", s.entryLinks(), "pending", s.pending());
+        plugin.messages().raw(sender, "display.cost", "avg", String.format(Locale.ROOT, "%.3f", s.avgTickMs()),
+                "max", String.format(Locale.ROOT, "%.3f", s.maxTickMs()));
+        plugin.messages().raw(sender, "display.view", "last", String.format(Locale.ROOT, "%.3f", s.lastViewMs()),
+                "maxview", String.format(Locale.ROOT, "%.3f", s.maxViewMs()));
+        plugin.messages().raw(sender, "display.packets", "spawns", s.spawns(), "destroys", s.destroys());
+        plugin.messages().raw(sender, "display.entities", "proxies", plugin.entityDisplays().count(),
+                "elinks", plugin.entityDisplays().links());
     }
 
     private void reload(CommandSender sender) {
@@ -204,6 +229,10 @@ public final class ItemSkinCommand implements TabExecutor {
                 if (sender.hasPermission(sub.permission) && sub.name.startsWith(prefix)) {
                     out.add(sub.name);
                 }
+            }
+        } else if (args.length == 2 && Sub.of(args[0]) == Sub.DISPLAY && sender.hasPermission(Sub.DISPLAY.permission)) {
+            if ("reset".startsWith(args[1].toLowerCase(Locale.ROOT))) {
+                out.add("reset");
             }
         } else if (args.length >= 2 && Sub.of(args[0]) == Sub.RULE && sender.hasPermission(Sub.RULE.permission)) {
             return rule.complete(args);

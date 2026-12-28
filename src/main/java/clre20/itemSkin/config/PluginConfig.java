@@ -259,15 +259,51 @@ public final class PluginConfig {
     }
 
     public boolean blockDisplayEnabled() {
-        return yaml.getBoolean("block-display.enabled", false);
+        return yaml.getBoolean("block-display.enabled", true);
     }
 
     public boolean blockDisplayBedrock() {
         return yaml.getBoolean("block-display.bedrock", true);
     }
 
-    public int blockDisplayRefreshSeconds() {
-        return yaml.getInt("block-display.refresh-seconds", 30);
+    /** 只送給這個距離（格）內的玩家。 */
+    public double blockDisplayDistance() {
+        return Math.max(8, Math.min(256, yaml.getDouble("block-display.view-distance", 48)));
+    }
+
+    /** 每位玩家最多顯示幾個（超過時顯示最近的）。 */
+    public int blockDisplayMaxPerPlayer() {
+        return Math.max(1, Math.min(10000, yaml.getInt("block-display.max-per-player", 500)));
+    }
+
+    /** 每位玩家每 tick 最多送出幾個新的顯示（避免一次塞住連線）。 */
+    public int blockDisplaySpawnPerTick() {
+        return Math.max(1, Math.min(5000, yaml.getInt("block-display.spawn-per-tick", 100)));
+    }
+
+    /** 每 tick 檢查變動（機器人移動等）最多花幾毫秒。 */
+    public double blockDisplayCheckBudgetMs() {
+        return Math.max(0.05, Math.min(5.0, yaml.getDouble("block-display.check-budget-ms", 0.5)));
+    }
+
+    /** 玩家看得到的方塊，每個每隔幾秒檢查一次是否變動（機器人移動等）。 */
+    public double blockDisplayCheckIntervalSeconds() {
+        return Math.max(0.5, Math.min(60, yaml.getDouble("block-display.check-interval-seconds", 3)));
+    }
+
+    /** 每隔幾分鐘重新讀一次黏液科技的方塊資料（0 = 不重讀）。 */
+    public int blockDisplayRescanMinutes() {
+        return Math.max(0, yaml.getInt("block-display.rescan-minutes", 10));
+    }
+
+    /** 六面都被不透明方塊包住的不顯示。 */
+    public boolean blockDisplayHideEnclosed() {
+        return yaml.getBoolean("block-display.hide-enclosed", true);
+    }
+
+    /** 基岩版掉落物代理每隔幾 tick 跟著移動一次。 */
+    public int bedrock3dFollowTicks() {
+        return Math.max(2, Math.min(200, yaml.getInt("bedrock-3d.follow-ticks", 10)));
     }
 
     public float blockDisplayViewRange() {

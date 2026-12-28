@@ -6,12 +6,8 @@ import clre20.itemSkin.skin.SkinType;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
-import org.bukkit.NamespacedKey;
 import org.bukkit.World;
-import org.bukkit.attribute.Attribute;
-import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.block.BlockFace;
-import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.ItemFrame;
@@ -19,48 +15,73 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityRemoveEvent;
 import org.bukkit.event.entity.ItemSpawnEvent;
 import org.bukkit.event.hanging.HangingBreakEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
-import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.world.EntitiesLoadEvent;
-import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.event.world.EntitiesUnloadEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 基岩版的掉落物與展示框也顯示 3D 模型。
  * <p>
  * 基岩版的 attachable（3D 模型）只用在拿在手上、戴在頭上的物品；掉落物和展示框一律畫成平面圖示。
- * 所以有 3D 外觀的掉落物／展示框物品，另外放一個隱形的標記盔甲座「戴著」同一個外觀，只給基岩版玩家看，
- * 基岩版材質包的 head 動畫把模型畫出來；掉落物本身對基岩版玩家隱藏（伺服器照常處理撿取、合併、消失）。
+ * 所以有 3D 外觀的掉落物／展示框物品，另外送一個只存在封包裡的隱形標記盔甲座「戴著」同一個外觀，只送給附近的基岩版玩家，
+ * 基岩版材質包的 head 動畫把模型畫出來；掉落物本身對這些基岩版玩家隱藏（伺服器照常處理撿取、合併、消失）。
  * 展示框不隱藏（隱藏會連框一起不見），模型放在框的正前方把平面圖示蓋住。
  * <p>
- * Java 玩家看不到這些盔甲座；盔甲座不存檔，跟著目標實體移動，目標不見或換了物品就移除。只在主執行緒使用。
+ * 伺服器世界裡不產生實體。掉落物移動時用低頻率（follow-ticks，預設每 10 tick、而且有時間上限）送移動封包，
+ * 中間由用戶端補間。Java 玩家不受影響。資料結構都可以多執行緒存取；目前所有工作都排在主執行緒。
  */
 public final class EntityDisplayService implements Listener {
 
-    /** head 動畫把模型底部放在盔甲座下方一格（乘上縮放）。 */
-    private record Proxy(Entity target, ArmorStand stand, String skinId) {
+    private static final class Proxy {
+        final UUID target;
+        final boolean frame;
+        final int standId;
+        final UUID standUuid = UUID.randomUUID();
+        final Set<UUID> viewers = ConcurrentHashMap.newKeySet();
+        volatile UUID world;
+        volatile String skinId;
+        volatile ItemStack shown;
+        volatile double scale;
+        volatile double x;
+        volatile double y;
+        volatile double z;
+        volatile float yaw;
+
+        Proxy(UUID target, boolean frame, int standId) {
+            this.target = target;
+            this.frame = frame;
+            this.standId = standId;
+        }
     }
 
     private final ItemSkin plugin;
-    private final NamespacedKey tagKey;
-    private final Map<UUID, Proxy> proxies = new HashMap<>();
+    private final Map<UUID, Proxy> proxies = new ConcurrentHashMap<>();
+    /** 基岩版玩家 → 看得到的代理（目標實體 UUID）。 */
+    private final Map<UUID, Set<UUID>> seen = new ConcurrentHashMap<>();
     private BukkitTask task;
-    private int tick;
+    private boolean running;
+    private Iterator<Proxy> cursor = java.util.Collections.emptyIterator();
 
     public EntityDisplayService(ItemSkin plugin) {
         this.plugin = plugin;
-        this.tagKey = new NamespacedKey(plugin, "entity_display");
     }
 
     private boolean geyser() {
@@ -69,27 +90,34 @@ public final class EntityDisplayService implements Listener {
     }
 
     private boolean drops() {
-        return plugin.config().bedrock3dDrops() && geyser();
+        return running && plugin.config().bedrock3dDrops();
     }
 
     private boolean frames() {
-        return plugin.config().bedrock3dItemFrames() && geyser();
+        return running && plugin.config().bedrock3dItemFrames();
     }
 
     public void start() {
         stop();
-        if (!drops() && !frames()) {
+        if (!plugin.config().bedrock3dDrops() && !plugin.config().bedrock3dItemFrames() || !geyser()) {
             return;
         }
+        if (!VirtualPackets.available()) {
+            plugin.getLogger().warning(plugin.messages().console("block-display-no-packetevents"));
+            return;
+        }
+        running = true;
         for (World w : Bukkit.getWorlds()) {
             for (Entity e : w.getEntitiesByClasses(Item.class, ItemFrame.class)) {
                 track(e);
             }
         }
-        task = Bukkit.getScheduler().runTaskTimer(plugin, this::follow, 2L, 2L);
+        int period = Math.max(2, plugin.config().bedrock3dFollowTicks());
+        task = Bukkit.getScheduler().runTaskTimer(plugin, this::follow, period, period);
     }
 
     public void stop() {
+        running = false;
         if (task != null) {
             task.cancel();
             task = null;
@@ -98,17 +126,20 @@ public final class EntityDisplayService implements Listener {
             untrack(p);
         }
         proxies.clear();
-        for (World w : Bukkit.getWorlds()) {
-            for (ArmorStand a : w.getEntitiesByClass(ArmorStand.class)) {
-                if (a.getPersistentDataContainer().has(tagKey)) {
-                    a.remove();
-                }
-            }
-        }
+        seen.clear();
+        cursor = java.util.Collections.emptyIterator();
     }
 
     public int count() {
         return proxies.size();
+    }
+
+    public int links() {
+        int n = 0;
+        for (Set<UUID> s : seen.values()) {
+            n += s.size();
+        }
+        return n;
     }
 
     // ───────── 追蹤 ─────────
@@ -126,7 +157,7 @@ public final class EntityDisplayService implements Listener {
         return skin != null && skin.type() == SkinType.THREE_D ? id : null;
     }
 
-    private ItemStack itemOf(Entity e) {
+    private static ItemStack itemOf(Entity e) {
         if (e instanceof Item drop) {
             return drop.getItemStack();
         }
@@ -144,7 +175,7 @@ public final class EntityDisplayService implements Listener {
         ItemStack item = itemOf(e);
         String skinId = skin3d(item);
         Proxy cur = proxies.get(e.getUniqueId());
-        if (cur != null && cur.skinId().equals(skinId) && cur.stand().isValid()) {
+        if (cur != null && skinId != null && skinId.equals(cur.skinId)) {
             return;
         }
         if (cur != null) {
@@ -163,72 +194,95 @@ public final class EntityDisplayService implements Listener {
         }
         meta.setItemModel(plugin.items().modelKey(skin, type, false));
         shown.setItemMeta(meta);
-        double scale = scaleOf(e);
-        ArmorStand stand = e.getWorld().spawn(standLocation(e, scale), ArmorStand.class, a -> {
-            a.setPersistent(false);
-            a.getPersistentDataContainer().set(tagKey, PersistentDataType.BYTE, (byte) 1);
-            a.setVisibleByDefault(false);
-            a.setInvisible(true);
-            a.setMarker(true);
-            a.setGravity(false);
-            a.setInvulnerable(true);
-            a.setSilent(true);
-            a.setBasePlate(false);
-            AttributeInstance attr = a.getAttribute(Attribute.SCALE);
-            if (attr != null) {
-                attr.setBaseValue(scale);
-            }
-            a.setItem(EquipmentSlot.HEAD, shown);
-            for (EquipmentSlot slot : EquipmentSlot.values()) {
-                try {
-                    a.addEquipmentLock(slot, ArmorStand.LockType.REMOVING_OR_CHANGING);
-                } catch (IllegalArgumentException ignored) {
-                    // 盔甲座沒有的欄位
-                }
-            }
-        });
-        Proxy p = new Proxy(e, stand, skinId);
+        Proxy p = new Proxy(e.getUniqueId(), e instanceof ItemFrame, VirtualPackets.nextId(e.getWorld()));
+        p.skinId = skinId;
+        p.shown = shown;
+        p.scale = e instanceof ItemFrame ? plugin.config().bedrock3dFrameScale() : plugin.config().bedrock3dDropScale();
+        p.world = e.getWorld().getUID();
+        place(p, e);
         proxies.put(e.getUniqueId(), p);
-        for (Player pl : Bukkit.getOnlinePlayers()) {
-            applyVisibility(pl, p);
+        for (Player pl : e.getWorld().getPlayers()) {
+            if (BlockDisplayService.isBedrock(pl) && near(pl, p)) {
+                show(pl, p, e);
+            }
         }
     }
 
     private void untrack(Proxy p) {
-        proxies.remove(p.target().getUniqueId());
-        p.stand().remove();
-        if (p.target() instanceof Item && p.target().isValid()) {
-            for (Player pl : Bukkit.getOnlinePlayers()) {
-                pl.showEntity(plugin, p.target());
+        proxies.remove(p.target);
+        Entity t = Bukkit.getEntity(p.target);
+        for (UUID id : p.viewers.toArray(UUID[]::new)) {
+            Player pl = Bukkit.getPlayer(id);
+            Set<UUID> s = seen.get(id);
+            if (s != null) {
+                s.remove(p.target);
+            }
+            if (pl != null) {
+                VirtualPackets.destroy(pl, p.standId);
+                if (!p.frame && t != null && t.isValid()) {
+                    pl.showEntity(plugin, t);
+                }
+            }
+        }
+        p.viewers.clear();
+    }
+
+    private boolean near(Player pl, Proxy p) {
+        if (!pl.getWorld().getUID().equals(p.world)) {
+            return false;
+        }
+        Location l = pl.getLocation();
+        double r = plugin.config().blockDisplayDistance();
+        double dx = l.getX() - p.x;
+        double dy = l.getY() - p.y;
+        double dz = l.getZ() - p.z;
+        return dx * dx + dy * dy + dz * dz <= r * r;
+    }
+
+    private void show(Player pl, Proxy p, Entity target) {
+        Set<UUID> s = seen.computeIfAbsent(pl.getUniqueId(), k -> ConcurrentHashMap.newKeySet());
+        if (s.size() >= plugin.config().blockDisplayMaxPerPlayer() || !s.add(p.target)) {
+            return;
+        }
+        p.viewers.add(pl.getUniqueId());
+        VirtualPackets.spawnHeadStand(pl, p.standId, p.standUuid, p.x, p.y, p.z, p.yaw, p.shown, p.scale);
+        if (!p.frame && target != null) {
+            pl.hideEntity(plugin, target);
+        }
+    }
+
+    private void hide(Player pl, Proxy p, Entity target) {
+        Set<UUID> s = seen.get(pl.getUniqueId());
+        if (s != null) {
+            s.remove(p.target);
+        }
+        if (p.viewers.remove(pl.getUniqueId())) {
+            VirtualPackets.destroy(pl, p.standId);
+            if (!p.frame && target != null && target.isValid()) {
+                pl.showEntity(plugin, target);
             }
         }
     }
 
-    private double scaleOf(Entity e) {
-        return e instanceof ItemFrame ? plugin.config().bedrock3dFrameScale() : plugin.config().bedrock3dDropScale();
-    }
-
     /**
      * 盔甲座的位置：模型的底部 = 盔甲座位置往下 scale 格。
-     * 掉落物：模型放在掉落物上，慢慢旋轉、上下浮動（和原版掉落物一樣）。
-     * 展示框：模型中心在框的正前方，正面朝外。
+     * 掉落物：模型放在掉落物上。展示框：模型中心在框的正前方，正面朝外。
      */
-    private Location standLocation(Entity e, double scale) {
+    private void place(Proxy p, Entity e) {
         Location l = e.getLocation();
         if (e instanceof ItemFrame frame) {
             BlockFace face = frame.getFacing();
-            double half = scale / 2 + 0.04;
-            Location c = l.clone().add(face.getModX() * half, face.getModY() * half, face.getModZ() * half);
-            c.add(0, scale / 2, 0);
-            c.setYaw(yawFacing(face));
-            c.setPitch(0);
-            return c;
+            double half = p.scale / 2 + 0.04;
+            p.x = l.getX() + face.getModX() * half;
+            p.y = l.getY() + face.getModY() * half + p.scale / 2;
+            p.z = l.getZ() + face.getModZ() * half;
+            p.yaw = yawFacing(face);
+            return;
         }
-        double bob = Math.sin((tick + e.getEntityId() * 7) / 10.0) * 0.05 + 0.08;
-        Location c = l.clone().add(0, scale + bob, 0);
-        c.setYaw((tick * 4 + e.getEntityId() * 37) % 360);
-        c.setPitch(0);
-        return c;
+        p.x = l.getX();
+        p.y = l.getY() + p.scale + 0.08;
+        p.z = l.getZ();
+        p.yaw = (e.getEntityId() * 37) % 360;
     }
 
     /** 讓模型正面（+X）朝向 face 的盔甲座轉向，和放好的方塊用同一套換算。 */
@@ -242,48 +296,109 @@ public final class EntityDisplayService implements Listener {
         return (float) (-angle + plugin.config().blockDisplayBedrockYawOffset());
     }
 
-    /** 每 2 tick：跟著掉落物移動、旋轉；目標不見或換了物品就移除或更新。 */
+    /**
+     * 低頻率（follow-ticks）分批處理，每次有時間上限：目標不見或換了物品就移除或更新；掉落物移動了才送移動封包；
+     * 基岩版玩家走近或走遠時補送或移除。
+     */
     private void follow() {
-        tick += 2;
-        for (Proxy p : new ArrayList<>(proxies.values())) {
-            Entity t = p.target();
-            if (!t.isValid() || !p.stand().isValid()) {
+        if (!running) {
+            return;
+        }
+        long end = System.nanoTime() + (long) (plugin.config().blockDisplayCheckBudgetMs() * 1_000_000L);
+        List<Player> bedrock = new ArrayList<>();
+        for (Player pl : Bukkit.getOnlinePlayers()) {
+            if (BlockDisplayService.isBedrock(pl)) {
+                bedrock.add(pl);
+            }
+        }
+        int n = proxies.size();
+        while (n-- > 0 && System.nanoTime() < end) {
+            if (!cursor.hasNext()) {
+                cursor = new ArrayList<>(proxies.values()).iterator();
+                if (!cursor.hasNext()) {
+                    return;
+                }
+            }
+            Proxy p = cursor.next();
+            if (proxies.get(p.target) != p) {
+                continue;
+            }
+            Entity t = Bukkit.getEntity(p.target);
+            if (t == null || !t.isValid()) {
                 untrack(p);
                 continue;
             }
-            if (!p.skinId().equals(skin3d(itemOf(t)))) {
+            if (!p.skinId.equals(skin3d(itemOf(t)))) {
                 track(t);
                 continue;
             }
-            if (t instanceof Item) {
-                p.stand().teleport(standLocation(t, scaleOf(t)));
+            if (!p.frame) {
+                double ox = p.x;
+                double oy = p.y;
+                double oz = p.z;
+                place(p, t);
+                p.world = t.getWorld().getUID();
+                double dx = p.x - ox;
+                double dy = p.y - oy;
+                double dz = p.z - oz;
+                if (dx * dx + dy * dy + dz * dz > 0.0025) {
+                    for (UUID id : p.viewers) {
+                        Player pl = Bukkit.getPlayer(id);
+                        if (pl != null) {
+                            VirtualPackets.move(pl, p.standId, p.x, p.y, p.z, p.yaw);
+                        }
+                    }
+                }
+            }
+            for (Player pl : bedrock) {
+                boolean in = near(pl, p);
+                boolean has = p.viewers.contains(pl.getUniqueId());
+                if (in && !has) {
+                    show(pl, p, t);
+                } else if (!in && has) {
+                    hide(pl, p, t);
+                }
             }
         }
     }
 
-    // ───────── 可見範圍 ─────────
+    // ───────── 玩家事件 ─────────
 
-    private static boolean isBedrock(Player p) {
-        // Floodgate 的玩家 UUID 前 64 位元是 0
-        return p.getUniqueId().getMostSignificantBits() == 0L;
-    }
-
-    private void applyVisibility(Player pl, Proxy p) {
-        if (isBedrock(pl)) {
-            pl.showEntity(plugin, p.stand());
-            if (p.target() instanceof Item) {
-                pl.hideEntity(plugin, p.target());
+    private void forget(Player pl, boolean sendDestroy) {
+        Set<UUID> s = seen.remove(pl.getUniqueId());
+        if (s == null) {
+            return;
+        }
+        for (UUID target : s) {
+            Proxy p = proxies.get(target);
+            if (p != null) {
+                p.viewers.remove(pl.getUniqueId());
+                if (sendDestroy) {
+                    VirtualPackets.destroy(pl, p.standId);
+                }
             }
-        } else {
-            pl.hideEntity(plugin, p.stand());
         }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
-    public void onJoin(PlayerJoinEvent event) {
-        Player pl = event.getPlayer();
-        for (Proxy p : proxies.values()) {
-            applyVisibility(pl, p);
+    public void onQuit(PlayerQuitEvent event) {
+        forget(event.getPlayer(), false);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWorldChange(PlayerChangedWorldEvent event) {
+        forget(event.getPlayer(), false);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRespawn(PlayerRespawnEvent event) {
+        forget(event.getPlayer(), false);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onTeleport(PlayerTeleportEvent event) {
+        if (running && BlockDisplayService.isBedrock(event.getPlayer())) {
+            forget(event.getPlayer(), true);
         }
     }
 
@@ -310,6 +425,30 @@ public final class EntityDisplayService implements Listener {
             if (e instanceof Item || e instanceof ItemFrame) {
                 later(e);
             }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onEntitiesUnload(EntitiesUnloadEvent event) {
+        if (proxies.isEmpty()) {
+            return;
+        }
+        for (Entity e : event.getEntities()) {
+            Proxy p = proxies.get(e.getUniqueId());
+            if (p != null) {
+                untrack(p);
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRemove(EntityRemoveEvent event) {
+        if (proxies.isEmpty()) {
+            return;
+        }
+        Proxy p = proxies.get(event.getEntity().getUniqueId());
+        if (p != null) {
+            untrack(p);
         }
     }
 
