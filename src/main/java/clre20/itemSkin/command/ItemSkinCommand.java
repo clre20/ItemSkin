@@ -171,6 +171,13 @@ public final class ItemSkinCommand implements TabExecutor {
         plugin.messages().raw(sender, "display.packets", "spawns", s.spawns(), "destroys", s.destroys());
         plugin.messages().raw(sender, "display.entities", "proxies", plugin.entityDisplays().count(),
                 "elinks", plugin.entityDisplays().links());
+        var cs = plugin.clientSkins();
+        plugin.messages().raw(sender, "display.client", "state",
+                plugin.messages().get(cs != null ? "display.state-on" : "display.state-off"),
+                "count", cs == null ? 0 : cs.convertedCount(), "hits", cs == null ? 0 : cs.cacheHits(),
+                "avg", String.format(Locale.ROOT, "%.1f", cs == null ? 0.0 : cs.averageMicros()));
+        plugin.messages().raw(sender, "display.cleanup", "slots", plugin.cleanup().cleanedSlots(),
+                "queued", plugin.cleanup().queued());
     }
 
     private void reload(CommandSender sender) {

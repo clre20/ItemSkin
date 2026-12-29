@@ -338,6 +338,18 @@ public final class PluginConfig {
         return yaml.getBoolean("rules.apply-on.drop", true);
     }
 
+    public boolean ruleClientSide() {
+        return yaml.getBoolean("rules.client-side", true);
+    }
+
+    public boolean ruleCleanupSlimefun() {
+        return yaml.getBoolean("rules.cleanup.slimefun-machines", true);
+    }
+
+    public boolean ruleCleanupContainers() {
+        return yaml.getBoolean("rules.cleanup.containers", true);
+    }
+
     public boolean ruleApplyOnEntitiesLoad() {
         return yaml.getBoolean("rules.apply-on.chunk-load", true);
     }

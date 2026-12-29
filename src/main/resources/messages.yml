@@ -35,6 +35,8 @@ display:
   view: " &7重算可見範圍：最近一次 &f{last} ms&7，最高 &f{maxview} ms"
   packets: " &7已送出：顯示 &f{spawns} &7個、移除 &f{destroys} &7個"
   entities: " &7基岩版掉落物／展示框：代理 &f{proxies} &7個，顯示中 &f{elinks} &7個"
+  client: " &7規則外觀（封包）：{state}&7，轉換 &f{count} &7次（平均 &f{avg} &7微秒），快取命中 &f{hits} &7次"
+  cleanup: " &7清掉舊外觀（原版容器）：&f{slots} &7格，排隊中 &f{queued} &7個區塊"
   reset: "&7已重設最高花費"
 
 check:
@@ -242,6 +244,8 @@ version:
 
 console:
   block-display-no-packetevents: "方塊外觀顯示需要 PacketEvents 插件，沒有裝或沒有啟用，這個功能不會啟動"
+  client-side-no-packetevents: "rules.client-side 需要 PacketEvents，沒有裝或沒有啟用，規則外觀改用舊方式寫進物品（有外觀和沒外觀的物品不能疊在一起）"
+  cleanup-slimefun: "已清掉黏液科技機器裡舊版寫進物品的規則外觀：{machines} 台機器、{slots} 格（{ms} ms）"
   config-filled: "config.yml 已自動補上 {count} 個缺少的項目"
   messages-filled: "messages.yml 已自動補上 {count} 個缺少的項目"
   loaded: "已載入 {skins} 個外觀（2D {count2d}、3D {count3d}、盔甲穿戴 {armor}），略過 {skipped} 個，材質包 {size}，SHA-1 {hash}"

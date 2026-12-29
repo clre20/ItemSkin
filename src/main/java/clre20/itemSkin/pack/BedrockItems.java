@@ -27,6 +27,8 @@ public final class BedrockItems {
     private final ItemSkin plugin;
     private final File file;
     private final Set<String> seen = new TreeSet<>();
+    /** 已經看過的材質（封包執行緒快速判斷用）。 */
+    private final Set<Material> known = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private boolean rebuildQueued;
 
     public BedrockItems(ItemSkin plugin) {
@@ -48,8 +50,17 @@ public final class BedrockItems {
         }
     }
 
-    /** 記下套用過外觀的物品；第一次出現時存檔並排程重建。 */
+    /** 記下套用過外觀的物品；第一次出現時存檔並排程重建。封包執行緒呼叫時轉到主執行緒。 */
     public void note(Material material) {
+        if (!Bukkit.isPrimaryThread()) {
+            if (material != null && plugin.isEnabled() && !known.contains(material)) {
+                Bukkit.getScheduler().runTask(plugin, () -> note(material));
+            }
+            return;
+        }
+        if (material != null) {
+            known.add(material);
+        }
         if (!plugin.config().bedrockEnabled() || !plugin.config().bedrockAutoCollect() || material == null || !material.isItem()) {
             return;
         }

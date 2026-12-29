@@ -283,6 +283,10 @@ public final class PackService implements Listener {
             plugin.getLogger().warning(plugin.messages().console("skip", "skin", skip.skin(), "reason", reason));
         }
         library = r.library();
+        if (plugin.rules() != null && plugin.rules().clientSide()) {
+            // 外觀清單換了：封包裡的外觀跟著換
+            plugin.rules().refreshViews();
+        }
         String oldHash = hash;
         if (r.zip() == null) {
             plugin.getLogger().warning(plugin.messages().console(r.errorKey(), r.errorVars()));

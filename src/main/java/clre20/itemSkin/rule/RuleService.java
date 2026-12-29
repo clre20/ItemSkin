@@ -115,13 +115,14 @@ public final class RuleService implements Listener {
     private RuleStorage storage;
     /** 實際使用的存放方式（驅動不存在而改用 yaml 時與設定不同）。 */
     private String storageName = "yaml";
-    private Snapshot snap = Snapshot.EMPTY;
+    private volatile Snapshot snap = Snapshot.EMPTY;
     private boolean loaded;
     private boolean loading;
     private int generation;
 
     public RuleService(ItemSkin plugin) {
         this.plugin = plugin;
+        this.guiKey = new NamespacedKey(plugin, "gui");
     }
 
     // ───────── 載入 ─────────
@@ -259,6 +260,28 @@ public final class RuleService implements Listener {
             watched.addAll(CustomDiscSkins.MATERIALS);
         }
         snap = new Snapshot(Collections.unmodifiableMap(all), byMaterial, byMarker, watched);
+        if (clientSide()) {
+            refreshViews();
+        }
+    }
+
+    private boolean refreshQueued;
+
+    /** 規則或外觀變了：下一 tick 重送線上玩家的背包與開著的介面，封包裡的外觀跟著換。 */
+    public void refreshViews() {
+        if (plugin.clientSkins() != null) {
+            plugin.clientSkins().invalidate();
+        }
+        if (refreshQueued || !plugin.isEnabled()) {
+            return;
+        }
+        refreshQueued = true;
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            refreshQueued = false;
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                p.updateInventory();
+            }
+        });
     }
 
     /** 規則版本：範本或 MythicMobs ID 改變時改變（外觀改變不影響，外觀不同會直接重新套用）。 */
@@ -710,11 +733,77 @@ public final class RuleService implements Listener {
     }
 
     /**
-     * 依規則更新一個物品（直接改動傳入的物品）。
+     * 伺服器上的物品：只在封包套外觀時（{@link #clientSide()}）清掉舊版寫進物品的規則外觀，讓它和新做出來的物品相同、能疊在一起；
+     * 沒有 PacketEvents 時照舊把外觀寫進物品。直接改動傳入的物品。
      *
      * @return 物品有改變
      */
     public boolean process(ItemStack item) {
+        if (!clientSide()) {
+            return applyLook(item);
+        }
+        return clean(item);
+    }
+
+    /** 清掉物品上規則套上的外觀（含 CustomDisc 的）；手動套的外觀沒有規則標記，不受影響。 */
+    public boolean clean(ItemStack item) {
+        if (!plugin.items().hasRuleMarker(item)) {
+            return false;
+        }
+        ItemMeta meta = item.getItemMeta();
+        plugin.items().stripRule(meta);
+        item.setItemMeta(meta);
+        plugin.items().syncArmor(item);
+        return true;
+    }
+
+    /** 規則外觀只套在送給玩家的封包上（需要 PacketEvents，config rules.client-side）。 */
+    public boolean clientSide() {
+        return clientView;
+    }
+
+    private volatile boolean clientView;
+    private final NamespacedKey guiKey;
+
+    /** 封包層啟用或停用時由 ClientSkins 設定。 */
+    public void setClientSide(boolean on) {
+        clientView = on;
+        if (on) {
+            menuViewers.clear();
+        }
+    }
+
+    /** 這種材質有規則要看（封包執行緒的快速過濾）。 */
+    public boolean watches(Material type) {
+        return type != null && snap.watched().contains(type);
+    }
+
+    /**
+     * 給用戶端看的複本：符合規則時回傳套好外觀、加上複本標記的新物品；不用改時回傳 null。不改動傳入的物品，可在封包執行緒呼叫。
+     */
+    public ItemStack render(ItemStack item) {
+        if (item == null || item.isEmpty() || !plugin.config().rulesEnabled() || !ready()
+                || !snap.watched().contains(item.getType())) {
+            return null;
+        }
+        // ItemSkin 介面的按鈕與外觀預覽不換
+        if (item.getPersistentDataContainer().has(guiKey)) {
+            return null;
+        }
+        ItemStack copy = item.clone();
+        if (!applyLook(copy)) {
+            return null;
+        }
+        plugin.items().markView(copy);
+        return copy;
+    }
+
+    /**
+     * 依規則把外觀寫進物品（直接改動傳入的物品）。
+     *
+     * @return 物品有改變
+     */
+    public boolean applyLook(ItemStack item) {
         if (item == null || item.isEmpty()) {
             return false;
         }
@@ -858,17 +947,23 @@ public final class RuleService implements Listener {
             processInventory(top);
         } else if (pluginMenu(holder)) {
             processInventory(top);
-            menuViewers.add(viewer.getUniqueId());
-            startMenuTask();
+            if (!clientSide()) {
+                menuViewers.add(viewer.getUniqueId());
+                startMenuTask();
+            }
         } else if (holder == null && slimefunMenus()) {
             // 黏液科技的介面打開後才記錄，下一 tick 再判斷
             UUID id = viewer.getUniqueId();
             Bukkit.getScheduler().runTask(plugin, () -> {
                 Player p = Bukkit.getPlayer(id);
                 if (p != null && active() && p.getOpenInventory().getTopInventory() == top && slimefun.isMenu(id, top)) {
-                    processInventory(top);
-                    menuViewers.add(id);
-                    startMenuTask();
+                    if (processInventory(top) > 0) {
+                        slimefun.markDirty(id);
+                    }
+                    if (!clientSide()) {
+                        menuViewers.add(id);
+                        startMenuTask();
+                    }
                 }
             });
         }
@@ -890,6 +985,9 @@ public final class RuleService implements Listener {
         }
         Material type = now.getType();
         if (!snap.watched().contains(type) && !CustomDiscSkins.MATERIALS.contains(type)) {
+            return;
+        }
+        if (clientSide() && !plugin.items().hasRuleMarker(now)) {
             return;
         }
         Player player = event.getPlayer();

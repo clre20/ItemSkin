@@ -22,6 +22,7 @@ import java.util.Set;
  *   <li>外觀：item_model 組件，命名空間 itemskin（例如 itemskin:2d/dragon_sword）</li>
  *   <li>隱藏標籤：PDC itemskin:skin = 外觀 id（看不到，Item-lock 比對時會忽略）</li>
  *   <li>規則標記：PDC itemskin:rule = 規則名稱:版本（外觀由規則自動套用，Item-lock 比對時會忽略）</li>
+ *   <li>複本標記：PDC itemskin:view（規則外觀只套在送給用戶端的複本上，伺服器上的物品維持原樣）</li>
  *   <li>盔甲穿戴外觀：equippable 組件的 asset_id 指向 itemskin:&lt;名稱&gt;（外觀有 skins/armor/&lt;名稱&gt;.png 時）</li>
  * </ul>
  * 只在主執行緒使用。
@@ -30,6 +31,7 @@ public final class SkinItems {
 
     private final NamespacedKey tagKey;
     private final NamespacedKey ruleKey;
+    private final NamespacedKey viewKey;
     private final Plugin plugin;
     private final Set<Material> tools;
 
@@ -37,6 +39,7 @@ public final class SkinItems {
         this.plugin = plugin;
         this.tagKey = new NamespacedKey(plugin, "skin");
         this.ruleKey = new NamespacedKey(plugin, "rule");
+        this.viewKey = new NamespacedKey(plugin, "view");
         Set<Material> t = EnumSet.noneOf(Material.class);
         for (Material m : Material.values()) {
             if (m.isLegacy() || !m.isItem()) {
@@ -245,6 +248,38 @@ public final class SkinItems {
             return true;
         }
         return false;
+    }
+
+    /** 物品上有規則標記（不讀 ItemMeta，給大量掃描用）。 */
+    public boolean hasRuleMarker(ItemStack item) {
+        return item != null && !item.isEmpty() && item.getPersistentDataContainer().has(ruleKey);
+    }
+
+    /** 標記成「只給用戶端看的複本」：用戶端（創造模式）送回來時用這個認出來還原。 */
+    public void markView(ItemStack item) {
+        ItemMeta meta = item.getItemMeta();
+        if (meta == null) {
+            return;
+        }
+        meta.getPersistentDataContainer().set(viewKey, PersistentDataType.BYTE, (byte) 1);
+        item.setItemMeta(meta);
+    }
+
+    /**
+     * 還原用戶端送回來的複本（創造模式拿取、放下）：拿掉規則外觀、規則標記、標籤與複本標記，穿戴外觀跟著還原。
+     *
+     * @return 物品是 ItemSkin 給用戶端的複本（已還原）
+     */
+    public boolean unview(ItemStack item) {
+        if (item == null || item.isEmpty() || !item.getPersistentDataContainer().has(viewKey)) {
+            return false;
+        }
+        ItemMeta meta = item.getItemMeta();
+        stripRule(meta);
+        meta.getPersistentDataContainer().remove(viewKey);
+        item.setItemMeta(meta);
+        syncArmor(item);
+        return true;
     }
 
     /** 給介面預覽用：設定 item_model（不加標籤）。 */

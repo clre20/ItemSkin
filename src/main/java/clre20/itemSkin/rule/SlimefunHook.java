@@ -180,6 +180,106 @@ public final class SlimefunHook {
         }
     }
 
+    private Method getInventory;
+    private Method markDirty;
+    private boolean blockMenuResolved;
+
+    /** 這個位置的黏液科技機器介面（BlockMenu）；沒有時回傳 null。型別用 Object，不必載入黏液科技的類別。 */
+    public Object menuAt(org.bukkit.Location loc) {
+        if (loc == null || !available() || !resolveBlockMenu() || !resolveMenus()) {
+            return null;
+        }
+        try {
+            return getInventory.invoke(null, loc);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** 機器介面的格子（直接改動會反映到機器上，改完要 {@link #markDirty(Object)} 才會存檔）。 */
+    public org.bukkit.inventory.Inventory inventoryOf(Object menu) {
+        if (menu == null || !resolveMenus()) {
+            return null;
+        }
+        try {
+            return (org.bukkit.inventory.Inventory) toInventory.invoke(menu);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** 標記機器介面有變動，黏液科技下次自動存檔時寫入。指南等不用存檔的介面忽略。 */
+    public void markDirty(Object menu) {
+        if (menu == null || !resolveBlockMenu()) {
+            return;
+        }
+        try {
+            if (markDirty.getDeclaringClass().isInstance(menu)) {
+                markDirty.invoke(menu);
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            // 舊版沒有 markDirty 時不處理
+        }
+    }
+
+    /** 玩家開著的黏液科技介面標記成有變動。 */
+    public void markDirty(java.util.UUID player) {
+        if (!available() || !resolveMenus()) {
+            return;
+        }
+        try {
+            markDirty(((java.util.Map<?, ?>) menusField.get(null)).get(player));
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            // 讀不到時不處理
+        }
+    }
+
+    /**
+     * InfinityExpansion 的儲存單元在機器資料讀進來時就把範本快取起來（之後只比對快取）：格子清過後讓它依目前的格子重建快取。
+     * 其他機器（例如 FluffyMachines 蓬鬆桶每次都讀格子）不用處理。
+     */
+    public void rebuildStorageCache(org.bukkit.Location loc, Object menu) {
+        if (loc == null || menu == null || !resolveStorage()) {
+            return;
+        }
+        try {
+            Object sf = Class.forName(ITEM_CLASS, true, Bukkit.getPluginManager().getPlugin("Slimefun").getClass().getClassLoader())
+                    .getMethod("getById", String.class).invoke(null, checkId.invoke(null, loc));
+            for (Class<?> c = sf == null ? null : sf.getClass(); c != null; c = c.getSuperclass()) {
+                if (c.getName().equals("io.github.mooy1.infinityexpansion.items.storage.StorageUnit")) {
+                    for (Method m : c.getDeclaredMethods()) {
+                        if (m.getName().equals("onNewInstance") && m.getParameterCount() == 2) {
+                            m.setAccessible(true);
+                            m.invoke(sf, menu, loc.getBlock());
+                            return;
+                        }
+                    }
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            // 版本不同時不處理：下次重開伺服器會用清過的格子建立快取
+        }
+    }
+
+    private boolean resolveBlockMenu() {
+        if (blockMenuResolved) {
+            return getInventory != null;
+        }
+        blockMenuResolved = true;
+        try {
+            ClassLoader cl = Bukkit.getPluginManager().getPlugin("Slimefun").getClass().getClassLoader();
+            Class<?> bs = Class.forName("me.mrCookieSlime.Slimefun.api.BlockStorage", true, cl);
+            Class<?> dirty = Class.forName("me.mrCookieSlime.Slimefun.api.inventory.DirtyChestMenu", true, cl);
+            getInventory = bs.getMethod("getInventory", org.bukkit.Location.class);
+            markDirty = dirty.getMethod("markDirty");
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            getInventory = null;
+            markDirty = null;
+            return false;
+        }
+    }
+
     /** 黏液科技物品原本的樣子（複製一份）；找不到時回傳 null。 */
     public ItemStack originalItem(String id) {
         if (id == null || !available() || !resolve()) {
@@ -280,5 +380,8 @@ public final class SlimefunHook {
         rawStorage = null;
         menusField = null;
         toInventory = null;
+        blockMenuResolved = false;
+        getInventory = null;
+        markDirty = null;
     }
 }

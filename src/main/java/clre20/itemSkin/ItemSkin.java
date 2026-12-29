@@ -26,6 +26,8 @@ public final class ItemSkin extends JavaPlugin {
     private UpdateNotifier updateNotifier;
     private clre20.itemSkin.display.BlockDisplayService blockDisplays;
     private clre20.itemSkin.display.EntityDisplayService entityDisplays;
+    private clre20.itemSkin.rule.ClientSkins clientSkins;
+    private clre20.itemSkin.rule.LegacyCleanup cleanup;
 
     @Override
     public void onEnable() {
@@ -50,6 +52,13 @@ public final class ItemSkin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(blockDisplays, this);
         getServer().getPluginManager().registerEvents(new clre20.itemSkin.display.HornCooldownSync(this), this);
         getServer().getPluginManager().registerEvents(entityDisplays, this);
+        cleanup = new clre20.itemSkin.rule.LegacyCleanup(this);
+        getServer().getPluginManager().registerEvents(cleanup, this);
+        enableClientSkins();
+        if (getServer().getCurrentTick() > 0) {
+            // 伺服器已經在運作（例如 PlugManX 熱載入）：不會再收到 ServerLoadEvent
+            getServer().getScheduler().runTask(this, cleanup::start);
+        }
 
         PluginCommand command = getCommand("itemskin");
         if (command != null) {
@@ -79,8 +88,38 @@ public final class ItemSkin extends JavaPlugin {
         }
     }
 
+    /** 規則外觀改在封包裡套（rules.client-side，需要 PacketEvents）；沒有 PacketEvents 時照舊寫進物品。 */
+    public void enableClientSkins() {
+        boolean want = config.ruleClientSide() && getServer().getPluginManager().isPluginEnabled("packetevents");
+        if (want && clientSkins == null) {
+            clientSkins = new clre20.itemSkin.rule.ClientSkins(this);
+            clientSkins.register();
+        } else if (!want && clientSkins != null) {
+            clientSkins.unregister();
+            clientSkins = null;
+        }
+        if (config.ruleClientSide() && clientSkins == null) {
+            getLogger().warning(messages.console("client-side-no-packetevents"));
+        }
+    }
+
+    public clre20.itemSkin.rule.ClientSkins clientSkins() {
+        return clientSkins;
+    }
+
+    public clre20.itemSkin.rule.LegacyCleanup cleanup() {
+        return cleanup;
+    }
+
     @Override
     public void onDisable() {
+        if (cleanup != null) {
+            cleanup.stop();
+        }
+        if (clientSkins != null) {
+            clientSkins.unregister();
+            clientSkins = null;
+        }
         if (blockDisplays != null) {
             blockDisplays.stop();
         }

@@ -149,7 +149,9 @@ public final class EntityDisplayService implements Listener {
         if (item == null || item.getType().isAir()) {
             return null;
         }
-        String id = plugin.items().skinId(item.getItemMeta());
+        // 規則外觀只在封包裡：用給用戶端看的複本判斷
+        ItemStack shown = plugin.rules().clientSide() ? plugin.rules().render(item) : null;
+        String id = plugin.items().skinId((shown != null ? shown : item).getItemMeta());
         if (id == null) {
             return null;
         }
